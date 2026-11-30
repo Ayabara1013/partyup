@@ -43,9 +43,25 @@
     min-width: 0;
   }
 
+  // The system badge (short code, upper case)
+  &__system {
+    text-transform: uppercase;
+  }
+
   &__gm {
     font-size: 0.875rem;
     opacity: 0.65;
+  }
+
+  // The seat count (with .game-tile__seat-count): green when every seat is taken, yellow below the minimum
+  &__count {
+    &--full {
+      @apply text-success;
+    }
+
+    &--short {
+      @apply text-warning;
+    }
   }
 
   &__actions {
@@ -81,5 +97,10 @@
 
   &__name {
     font-weight: 600;
+  }
+
+  // "No pending requests." (with .panel__hint)
+  &__empty {
+    margin-top: 1rem;
   }
 }

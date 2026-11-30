@@ -26,6 +26,11 @@ const DEFAULT_COMMANDS = [`roll`, `mute`];
 
 type Member = ChatOption & { search: string };
 
+// The group words a GM's "/prompt" line may target (rollPrompts.ts, fableUpdates2 task 28), offered before the members
+// while the line starts with /prompt. Their value starts with "@": picking one inserts the word as text, not a pill.
+const PROMPT_GROUPS: Member[] = [`party`, `all`, `none`].map((word) => ({value: `@${word}`, name: word, search: word}));
+const PROMPT_LINE_RE = /^\s*\/prompt(?=\s|$)/i;
+
 type OptionMenu = {
     fragment: string; // the word being completed, e.g. "@an"
     type: OptionType | null;
@@ -67,9 +72,11 @@ export const useChatOptions = (editor: CustomEditor, game: any) => {
         setHighlightIndex(0);
     };
 
-    // Runs on every keyup
+    // Runs on every keyup. The GM (whose commands include /prompt) also gets the group words in a /prompt line.
     const updateOptionsFilter = (commands: string[] = DEFAULT_COMMANDS) => {
-        const next = buildOptionMenu(editorTools.offset.focusedFragment(editor) ?? ``, members, commands);
+        const promptLine = commands.includes(`prompt`) && PROMPT_LINE_RE.test(editorTools.getEditorStringValue(editor));
+        const next = buildOptionMenu(editorTools.offset.focusedFragment(editor) ?? ``,
+            promptLine ? [...PROMPT_GROUPS, ...members] : members, commands);
         if (next === CLOSED) return close();
 
         setMenu(next);
@@ -85,7 +92,10 @@ export const useChatOptions = (editor: CustomEditor, game: any) => {
         Transforms.select(editor, focus);
         Transforms.delete(editor, {distance: menu.fragment.length, unit: `character`, reverse: true});
 
-        if (menu.type === `mention`) {
+        if (menu.type === `mention` && item.value.startsWith(`@`)) {
+            // A group word in a /prompt line ("@party"): plain text, read by the prompt
+            Transforms.insertText(editor, `${item.value} `);
+        } else if (menu.type === `mention`) {
             // Discord-style pill: shows @Name, sends <@userId>
             Transforms.insertNodes(editor, {
                 type: `badge`,
@@ -114,13 +124,14 @@ export const useChatOptions = (editor: CustomEditor, game: any) => {
         const max = menu.items.length;
         if (max === 0) return false;
 
-        if (isKeyHotkey([`up`, `down`, `tab`], nativeEvent)) {
+        if (isKeyHotkey([`up`, `down`], nativeEvent)) {
             e.preventDefault();
             const step = isKeyHotkey(`up`, nativeEvent) ? -1 : 1;
             setHighlightIndex((i) => (i + step + max) % max);
         }
 
-        if (isKeyHotkey(`enter`, nativeEvent)) {
+        // Enter or Tab fills in the highlighted suggestion
+        if (isKeyHotkey([`enter`, `tab`], nativeEvent)) {
             e.preventDefault();
             insertOptionIntoEditor();
             return true;

@@ -29,7 +29,7 @@ export default function EditGamePage({params}: PageProps) {
     }, [loading, game, push]);
 
     if (loading || !game) {
-        return <div className="flex justify-center py-12"><span className="loading loading-dots loading-md"/></div>;
+        return <div className="game-form__loading" data-page="game-form"><span className="loading loading-dots loading-md"/></div>;
     }
 
     const initial: GameFormValues = {

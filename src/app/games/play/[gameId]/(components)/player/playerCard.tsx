@@ -5,6 +5,7 @@ import {createContext, ReactNode, useCallback, useContext, useEffect, useMemo, u
 import type {RosterEntry} from "@/lib/supabase/db/character";
 import {gameMembers} from "@/app/games/play/[gameId]/(components)/chat/message/messageUtil";
 import Avatar from "@/components/ui/avatar";
+import {SUBTLE_BUTTON_XS} from "@/components/ui/buttonClasses";
 
 type OpenCard = (userId: string, anchor: HTMLElement) => void;
 
@@ -23,10 +24,13 @@ type PlayerCardProviderProps = {
     game: any;
     roster: RosterEntry[];
     currentUserId: string | undefined;
+    onViewSheet?: ViewSheet; // opens a character's read-only sheet (fableUpdates2 task 41)
     children: ReactNode;
 };
 
-export function PlayerCardProvider({game, roster, currentUserId, children}: PlayerCardProviderProps) {
+type ViewSheet = (characterId: string, playerName: string) => void;
+
+export function PlayerCardProvider({game, roster, currentUserId, onViewSheet, children}: PlayerCardProviderProps) {
     const [card, setCard] = useState<CardState | null>(null);
     const cardRef = useRef<HTMLDivElement | null>(null);
 
@@ -76,14 +80,19 @@ export function PlayerCardProvider({game, roster, currentUserId, children}: Play
               <div ref={cardRef} className="player-card popup-surface" style={{top: card.top, left: card.left}} role="dialog"
                    aria-label={`${member.user.name}'s profile`}>
                   <PlayerCardContent user={member.user} isGm={member.isGm} isYou={member.user.id === currentUserId}
-                                     seat={seat}/>
+                                     seat={seat} onViewSheet={onViewSheet && ((characterId, playerName) => {
+                                         setCard(null); // the card closes, the sheet opens over the Canon chat
+                                         onViewSheet(characterId, playerName);
+                                     })}/>
               </div>
             }
         </PlayerCardContext.Provider>
     );
 }
 
-export function PlayerCardContent({user, isGm, isYou, seat}: { user: any, isGm: boolean, isYou: boolean, seat?: RosterEntry }) {
+export function PlayerCardContent({user, isGm, isYou, seat, onViewSheet}: {
+    user: any, isGm: boolean, isYou: boolean, seat?: RosterEntry, onViewSheet?: ViewSheet
+}) {
     const character = seat?.character;
     const hp = character?.hitPoints;
     const hpPercent = hp && hp.maximum > 0 ? Math.min(100, Math.max(0, (hp.current / hp.maximum) * 100)) : 0;
@@ -125,6 +134,9 @@ export function PlayerCardContent({user, isGm, isYou, seat}: { user: any, isGm: 
                                    aria-valuemin={0} aria-valuemax={hp.maximum} aria-valuenow={hp.current}>
                                   <span style={{width: `${hpPercent}%`}}/>
                               </div>}
+                            {onViewSheet &&
+                              <button type="button" className={`${SUBTLE_BUTTON_XS} player-card__sheet`}
+                                      onClick={() => onViewSheet(character.id, user.name)}>View sheet</button>}
                         </>}
             </div>
         </>

@@ -59,8 +59,12 @@ function updatedUs(message: CachedMessage): number {
 }
 
 // A row replaces our copy only if it is a later version
-// (not for the same version again, or an older one, e.g. a fetch that finishes after a newer realtime event)
+// (not for the same version again, or an older one, e.g. a fetch that finishes after a newer realtime event).
+// The sender's own copy while it is sending or not sent (`sendState`, useGameMessages.ts) is always replaced, and never
+// replaces a saved row, whatever the browser's clock says (fableUpdates2 task 23).
 function isNewerVersion(row: CachedMessage, current: CachedMessage): boolean {
+    if (current.sendState) return true;
+    if (row.sendState) return false;
     const currentUs = updatedUs(current);
     return Number.isNaN(currentUs) || updatedUs(row) > currentUs;
 }

@@ -154,7 +154,9 @@ export function AuthManagerProvider({children}: { children: ReactNode }) {
 
         // Loading the user's games from the server; state is only set after the request resolves
         updateGames();
-        const notificationsChannel = supabaseAccount.live.notifications(userId, async (input: any) => {
+        // After a rejoin or a rebuild (fableUpdates2 task 38) the lists are loaded once again: notifications sent while
+        // the channel was down are missed, and get no toast
+        const notifications = supabaseAccount.live.notifications(userId, async (input: any) => {
             const payload = input[0];
             const message = notificationToast[payload.type];
             if (!message) return;
@@ -168,9 +170,9 @@ export function AuthManagerProvider({children}: { children: ReactNode }) {
             const text = message.text ?? (game && (gmGame ? message.gm : message.player)?.(game.name));
             if (text) toast(text);
             if (!listsShow(payload.type, payload.data, gmGame, playerGame)) updateGames();
-        });
+        }, () => void updateGames());
         return () => {
-            supabase.removeChannel(notificationsChannel);
+            notifications.close();
         };
     }, [userId, userLoading, updateGames, router]);
 

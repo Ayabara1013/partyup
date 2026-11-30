@@ -20,22 +20,6 @@
   }
 }
 
-.msg__name.player-card-trigger:hover {
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-// Avatar as a round button
-.msg__avatar-trigger {
-  display: block;
-  border-radius: 9999px;
-  transition: transform 0.1s;
-
-  &:hover {
-    transform: scale(1.05);
-  }
-}
-
 .player-card {
   position: fixed;
   z-index: 60;
@@ -98,6 +82,12 @@
     border-radius: 0.5rem;
     border: 1px solid oklch(var(--bc) / 0.12);
     background-color: oklch(var(--b1));
+  }
+
+  // "View sheet" under the character's facts (fableUpdates2 task 41): its own width, not the column's
+  &__sheet {
+    align-self: flex-start;
+    margin-top: 0.25rem;
   }
 
   &__character-name {

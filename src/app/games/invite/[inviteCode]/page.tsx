@@ -37,7 +37,7 @@ export default function InvitePage({params}: PageProps) {
     const isMember = !!game && (game.gmUid === userId || game.players.some((p: any) => p.id === userId));
 
     return (
-        <div className="centered-page">
+        <div className="centered-page" data-page="invite">
             <section className="panel invite">
                 <header className="panel__bar">
                     <div className="panel__title">
@@ -48,9 +48,9 @@ export default function InvitePage({params}: PageProps) {
 
                 <div className="panel__body">
                     {status === `loading`
-                        ? <div className="flex justify-center py-8"><span className="loading loading-dots loading-md"/></div>
+                        ? <div className="panel__loading panel__loading--large"><span className="loading loading-dots loading-md"/></div>
                         : status === `missing`
-                            ? <p className="panel__hint py-6 text-center">
+                            ? <p className="panel__hint panel__empty panel__empty--large">
                                 This invite link doesn&apos;t match any game. It may have been mistyped, or the game was deleted.
                             </p>
                             : <DiscoverGameCard game={game} userId={userId}/>

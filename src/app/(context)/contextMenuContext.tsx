@@ -108,7 +108,7 @@ export function ContextMenuProvider({children}: { children: ReactNode }) {
     return (
         <ContextMenuSetterContext.Provider value={setContextMenu}>
             {contextMenu.clicked &&
-              <ul ref={menuRef} className={`pseudo-input context-menu absolute z-40`} style={contextMenu.style}>
+              <ul ref={menuRef} className="context-menu" style={contextMenu.style}>
                   {contextMenu.options}
               </ul>
             }

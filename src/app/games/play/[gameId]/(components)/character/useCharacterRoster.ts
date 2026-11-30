@@ -1,5 +1,4 @@
 import {useEffect, useState} from "react";
-import {supabase} from "@/lib/supabase/client/client";
 import {GraveCharacter, RosterEntry, supabaseCharacter} from "@/lib/supabase/db/character";
 
 // One action (creating a character, sending one to the grave) changes a seat and a character: wait this long after
@@ -38,11 +37,12 @@ export function useCharacterRoster(gameId: string | undefined, withGraveyard: bo
         };
 
         load(); // the first load stays immediate
-        const channel = supabaseCharacter.live.roster(gameId, scheduleLoad);
+        // Also after a rejoin or a rebuild of the channel (fableUpdates2 task 38), as changes meanwhile are missed
+        const live = supabaseCharacter.live.roster(gameId, scheduleLoad);
         return () => {
             latest++; // drops any answer still on its way
             if (timer) clearTimeout(timer);
-            supabase.removeChannel(channel);
+            live.close();
         };
     }, [gameId, withGraveyard]);
 

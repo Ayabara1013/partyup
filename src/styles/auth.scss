@@ -36,4 +36,9 @@
     gap: 0.5rem;
   }
 
+  // A sign-in button (one per provider), as wide as the card
+  &__provider {
+    width: 100%;
+  }
+
 }

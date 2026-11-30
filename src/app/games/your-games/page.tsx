@@ -11,7 +11,7 @@ export default function Page() {
     const {user, gmGames, playerGames, gamesLoading, updateGames} = useAuthManager();
 
     return (
-        <div className="games-dashboard">
+        <div className="games-dashboard" data-page="your-games">
             <MyGamesList
                 type="gm" games={gmGames} loading={gamesLoading} userId={user?.id} updateGames={updateGames}
                 action={<Link href={dirHref.games.create} className="btn btn-sm btn-primary">Create a game</Link>}

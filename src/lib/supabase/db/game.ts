@@ -7,12 +7,13 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const supabaseGame = {
     get: {
         game: {
-            // One query each: the GM is embedded instead of fetched per game
+            // One query each: the GM is embedded instead of fetched per game. The members' chat_color tints their
+            // messages on the play page (fableUpdates2 task 22).
             gm: async (userId: string) => {
                 const {data, error} = await supabase.from(`game`).select(`
                     *,
-                    gm:user!game_gm_id_fkey (id,name,image_url),
-                    players:game_player (user:user_id (id,name,image_url)),
+                    gm:user!game_gm_id_fkey (id,name,image_url,chat_color),
+                    players:game_player (user:user_id (id,name,image_url,chat_color)),
                     joinRequests:join_requests (user:user_id (id,name,image_url))`)
                     .eq(`gm_uid`, userId);
                 if (error) return [];
@@ -26,8 +27,8 @@ const supabaseGame = {
                 const {data, error} = await supabase.from(`game_player`).select(`
                     game:game_id (
                         *,
-                        gm:user!game_gm_id_fkey (id,name,image_url),
-                        players:game_player (user:user_id (id,name,image_url)))`)
+                        gm:user!game_gm_id_fkey (id,name,image_url,chat_color),
+                        players:game_player (user:user_id (id,name,image_url,chat_color)))`)
                     .eq(`user_id`, userId);
                 if (error) return [];
                 return objectToCamel(data ?? []).map(({game}: any) => ({

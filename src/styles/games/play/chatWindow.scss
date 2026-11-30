@@ -40,7 +40,7 @@
   border-radius: 9999px;
   border: 1px solid oklch(var(--nc) / 0.15);
   background-color: oklch(var(--n));
-  box-shadow: 0 4px 12px rgb(0 0 0 / 0.35);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--pu-shadow) 35%, transparent);
   font-size: 0.875rem;
   font-weight: 600;
   transition: filter 0.15s;
@@ -79,6 +79,27 @@
   }
 }
 
+// Story tags (fableUpdates2 task 19): where the act or book and chapter change, as "Book 1 > Chapter 2"
+.chat-window__story {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.75rem 0.75rem 0 1rem;
+  color: oklch(var(--nc) / 0.7);
+  font-size: 0.75rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+
+  &::before,
+  &::after {
+    content: "";
+    flex: 1;
+    min-width: 1rem;
+    height: 1px;
+    background-color: oklch(var(--nc) / 0.2);
+  }
+}
+
 .chat-window__composer {
   flex-shrink: 0;
   padding: 0 0.75rem 0.75rem;
@@ -96,6 +117,11 @@
 // Message composer: popups stacked above a rounded field holding the Slate editor
 .chat-composer {
   position: relative;
+
+  // Kept mounted (its draft stays) while you can't post here; the window shows its notice instead
+  &--hidden {
+    display: none;
+  }
 }
 
 .chat-composer__field {
@@ -141,6 +167,16 @@
     }
   }
 
+  // The author's chat colour (--msg-tint, set by chatMessage.tsx; fableUpdates2 task 22): a faint tint, a little
+  // stronger on hover. Written before the mention rules and above the jump flash, so both still win.
+  &--tinted {
+    background-color: color-mix(in srgb, var(--msg-tint) 12%, transparent);
+
+    &:hover {
+      background-color: color-mix(in srgb, var(--msg-tint) 18%, transparent);
+    }
+  }
+
   &--mention {
     background-color: oklch(var(--wa) / 0.1);
     border-left-color: oklch(var(--wa));
@@ -151,14 +187,43 @@
   }
 }
 
-// A deleted message, shown only to the GM with "Show deleted messages" on (chatMessage.tsx): faded, red edge and tag
+// A deleted message, shown only to the GM with "Show deleted messages" on (chatMessage.tsx): faded, red edge and tag.
+// Its content's parts fade one by one, so a result that isn't deleted keeps its strength inside a deleted roll's row
+// (.roll-result fades itself when deleted, fableUpdates2 task 43).
 .msg--deleted {
   border-left-color: oklch(var(--er) / 0.6);
 
   .msg__gutter,
-  .msg__content,
+  .msg__content > :not(.roll-result),
   .reply {
     opacity: 0.5;
+  }
+}
+
+// Your own message before the database has it (chatMessage.tsx, fableUpdates2 task 23): dimmed while it is sent;
+// "Not sent" gets a red edge and keeps its Retry and Discard at full strength
+.msg--pending > * {
+  opacity: 0.55;
+}
+
+.msg--failed {
+  border-left-color: oklch(var(--er) / 0.6);
+
+  .msg__body {
+    opacity: 0.6;
+  }
+}
+
+.msg__send-status {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.6875rem;
+  opacity: 0.7;
+
+  &--failed {
+    color: oklch(var(--er));
+    opacity: 1;
   }
 }
 
@@ -174,8 +239,27 @@
   border-radius: 9999px;
   object-fit: cover;
 
+  // The first letter of the author's name when there's no picture
   &--fallback {
+    @apply bg-primary text-primary-content;
     font-weight: 600;
+  }
+
+  // System (dice results); after --fallback, so its colours win. Also on a pinned System message's card.
+  &--system {
+    background-color: var(--pu-system-avatar-bg);
+    color: var(--pu-system-avatar-text);
+  }
+}
+
+// The avatar as a round button that opens the player card (a .player-card-trigger, playerCard.scss)
+.msg__avatar-trigger {
+  display: block;
+  border-radius: 9999px;
+  transition: transform 0.1s;
+
+  &:hover {
+    transform: scale(1.05);
   }
 }
 
@@ -196,6 +280,12 @@
 .msg__name {
   font-weight: 600;
   color: oklch(var(--nc));
+
+  // The name as a player card trigger (playerCard.scss); not in a pinned card, where it is plain text
+  &.player-card-trigger:hover {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
 }
 
 .msg__tag {
@@ -210,6 +300,14 @@
 // After .msg__tag, so its colours win: the "DELETED" tag after a deleted message's text (see .msg--deleted)
 .msg__tag--deleted {
   @apply bg-error text-error-content;
+  margin-left: 0.25rem;
+  vertical-align: middle;
+}
+
+// The "GM ONLY" tag on a row only the GM reads (fableUpdates2 task 32): after the text, a prompt's ask line, or a
+// pinned card's name
+.msg__tag--gm-only {
+  @apply bg-warning text-warning-content;
   margin-left: 0.25rem;
   vertical-align: middle;
 }
@@ -244,6 +342,183 @@
   }
 }
 
+// A dice result inside its /roll message's row, and on a pinned roll's card (chatMessage.tsx ResultPanel, fableUpdates2
+// task 43): the result's text and tags, then its dice lines (.msg__dice). Right-click opens the result's own menu. Written
+// before .msg--flash, which lights it up after a jump to the result.
+.roll-result {
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 0.375rem;
+  padding: 0.375rem 0.625rem;
+  border-radius: 0.5rem;
+  border: 1px solid oklch(var(--nc) / 0.12);
+  background-color: oklch(var(--nc) / 0.04);
+
+  // Like .msg__body: the text's last line runs on into the tags
+  &__text {
+    overflow-wrap: anywhere;
+    font-size: 0.875rem;
+    color: oklch(var(--nc) / 0.9);
+
+    > div:last-of-type {
+      display: inline;
+    }
+  }
+
+  // A deleted result, which only the GM sees (with "Show deleted messages" on)
+  &[data-deleted] {
+    opacity: 0.5;
+  }
+}
+
+// A GM's prompt (chatMessage.tsx): a message row (.msg msg--prompt) not laid out as one (no avatar, no name header),
+// with the card lined up with the avatars. It keeps .msg's hover, the asked player's highlight (.msg--mention), the
+// deleted look (.msg--deleted) and the jump flash (.msg--flash). Written after those variants: its border-left
+// (transparent) still wins over their edge colours, as it did when this was .msg-prompt.
+.msg--prompt {
+  display: block;
+  margin-top: 0.5rem;
+  padding: 0.25rem 0.75rem 0.25rem 0.5rem;
+  border-left: 2px solid transparent;
+
+  // The reply preview's connector reaches for an avatar column this row doesn't have
+  .reply::before {
+    display: none;
+  }
+
+  &.msg--deleted .msg__prompt,
+  &.msg--deleted .reply {
+    opacity: 0.5;
+  }
+}
+
+// The card: who is asked and for what, the tag path (the prompt's identifier), the reason, tokens not used yet, then
+// the Roll button or whom it waits for, the time left, "Rolled" or "Time's up"
+.msg__prompt {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  width: fit-content;
+  max-width: 100%;
+  padding: 0.375rem 0.625rem;
+  border-left: 3px solid oklch(var(--a));
+  border-radius: 0.25rem;
+  background-color: oklch(var(--nc) / 0.08);
+  overflow-wrap: anywhere;
+  color: oklch(var(--nc) / 0.9);
+}
+
+.msg__prompt-tag {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.75rem;
+  opacity: 0.7;
+}
+
+.msg__prompt-reason {
+  font-size: 0.8125rem;
+  font-style: italic;
+  opacity: 0.85;
+}
+
+// A reply or choice prompt's question, and a choice's options: buttons for the asked player, plain chips for everyone
+// else, the pick highlighted once made
+.msg__prompt-question {
+  font-size: 0.875rem;
+}
+
+.msg__prompt-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.msg__prompt-option {
+  padding: 0.0625rem 0.5rem;
+  border: 1px solid oklch(var(--nc) / 0.2);
+  border-radius: 0.25rem;
+  font-size: 0.75rem;
+  opacity: 0.75;
+}
+
+.msg__prompt-option--picked {
+  border-color: oklch(var(--su));
+  color: oklch(var(--su));
+  font-weight: 600;
+  opacity: 1;
+}
+
+// A roll prompt's DC, modifier, repeats and group, for everyone (fableUpdates2 task 29)
+.msg__prompt-args {
+  font-size: 0.75rem;
+  opacity: 0.75;
+}
+
+.msg__prompt-unused {
+  font-size: 0.6875rem;
+  opacity: 0.55;
+}
+
+.msg__prompt-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+  opacity: 0.85;
+}
+
+.msg__prompt-time {
+  opacity: 0.7;
+}
+
+// A group prompt's line per asked player (fableUpdates2 task 28): the name, then "Rolled", "chose …", "Waiting",
+// "Time's up", or the reader's own Roll button; the states keep .msg__prompt-done / .msg__prompt-over
+.msg__prompt-players {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  font-size: 0.75rem;
+}
+
+.msg__prompt-player {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  opacity: 0.85;
+}
+
+.msg__prompt-player-name {
+  font-weight: 600;
+}
+
+.msg__prompt-done {
+  @apply text-success;
+  font-weight: 600;
+}
+
+.msg__prompt-over {
+  @apply text-warning;
+  font-weight: 600;
+}
+
+// A roll's total and outcome against the DC, and a group's verdict (fableUpdates2 task 29): success and failure in
+// their colours, criticals bold
+.msg__prompt-outcome--success,
+.msg__prompt-outcome--critical-success {
+  @apply text-success;
+}
+
+.msg__prompt-outcome--failure,
+.msg__prompt-outcome--critical-failure {
+  @apply text-error;
+}
+
+.msg__prompt-outcome--critical-success,
+.msg__prompt-outcome--critical-failure {
+  font-weight: 800;
+}
+
 // Keep "(edited)" on the same line as the last paragraph.
 .msg__body > div:last-of-type {
   display: inline;
@@ -257,6 +532,12 @@
 
 .msg__editor {
   margin-top: 0.125rem;
+}
+
+// The edit box (a DaisyUI textarea)
+.msg__editor-input {
+  @apply text-base-content;
+  width: 100%;
 }
 
 .msg__editor-hint {
@@ -349,13 +630,13 @@
   border-radius: 0.5rem;
   background-color: oklch(var(--n));
   border: 1px solid oklch(var(--nc) / 0.15);
-  box-shadow: 0 8px 16px rgb(0 0 0 / 0.35);
+  box-shadow: 0 8px 16px color-mix(in srgb, var(--pu-shadow) 35%, transparent);
   cursor: default;
   white-space: normal;
 }
 
-// Popups stacked above the chat input: reply bar on top, then command/mention options.
-.chat-input__popups {
+// Popups stacked above the composer's field: reply bar on top, then command/mention options.
+.chat-composer__popups {
   position: absolute;
   bottom: calc(100% + 0.375rem);
   left: 0;
@@ -495,6 +776,15 @@
   padding: 1.5rem 1rem;
   text-align: center;
   opacity: 0.7;
+}
+
+// A story tag's heading over its pins (fableUpdates2 task 19)
+.pinned__group {
+  padding: 0.25rem 0.25rem 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  opacity: 0.7;
+  overflow-wrap: anywhere;
 }
 
 .pinned__card {

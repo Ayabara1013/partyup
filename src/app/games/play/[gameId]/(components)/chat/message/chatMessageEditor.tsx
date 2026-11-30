@@ -32,7 +32,7 @@ export default function ChatMessageEditor({message, game, onClose}: MessageEdito
 
     return (
         <div className="msg__editor">
-            <textarea className="textarea textarea-bordered textarea-sm w-full text-base-content"
+            <textarea className="textarea textarea-bordered textarea-sm msg__editor-input"
                       value={draft} autoFocus rows={Math.min(6, draft.split(`\n`).length)}
                       onChange={(e) => setDraft(e.target.value)} onKeyDown={onKeyDown}/>
             <div className="msg__editor-hint">

@@ -27,11 +27,11 @@ export function PopupModalProvider({children}: { children: ReactNode }) {
     return (
         <PopupModalContext.Provider value={value}>
             <dialog ref={modalRef} className={`modal`}>
-                <div className={`modal-box`}>
+                <div className="modal-box popup-modal">
                     <form method="dialog">
-                        <button className="btn btn-sm btn-circle btn-ghost absolute right-2 top-2">✕</button>
+                        <button className="btn btn-sm btn-circle btn-ghost popup-modal__close">✕</button>
                     </form>
-                    <h1 className={`font-bold text-2xl`}>{title}</h1>
+                    <h1 className="popup-modal__title">{title}</h1>
                     {modalChildren}
                 </div>
                 <form method="dialog" className="modal-backdrop">

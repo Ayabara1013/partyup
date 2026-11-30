@@ -67,7 +67,7 @@ export default function Discover() {
     };
 
     return (
-        <div className="discover">
+        <div className="discover" data-page="discover">
             <DiscoverFilters filters={filters} onChange={setFilters}/>
 
             <section className="panel discover__results">
@@ -84,18 +84,18 @@ export default function Discover() {
 
                 <div className="panel__body">
                     {status === `loading` && games.length === 0
-                        ? <div className="flex justify-center py-8"><span className="loading loading-dots loading-md"/></div>
+                        ? <div className="panel__loading panel__loading--large"><span className="loading loading-dots loading-md"/></div>
                         : status === `error`
-                            ? <p className="panel__hint py-6 text-center">Couldn&apos;t load games. Try again in a moment.</p>
+                            ? <p className="panel__hint panel__empty panel__empty--large">Couldn&apos;t load games. Try again in a moment.</p>
                             : games.length === 0
-                                ? <p className="panel__hint py-6 text-center">No open games match these filters.</p>
+                                ? <p className="panel__hint panel__empty panel__empty--large">No open games match these filters.</p>
                                 : <>
                                     <div className={`discover__grid ${status === `loading` ? `discover__grid--stale` : ``}`}>
                                         {games.map((game) => <DiscoverGameCard key={game.id} game={game} userId={userId}/>)}
                                     </div>
                                     {/* Hidden while a newer list is on its way, so two searches never mix */}
                                     {hasMore && status === `ready` && shown === filters &&
-                                      <div className="flex justify-center pt-3">
+                                      <div className="discover__more">
                                         <button className="btn btn-sm" onClick={showMore} disabled={loadingMore}>
                                             {loadingMore ? <span className="loading loading-dots loading-xs"/> : `Show more`}
                                         </button>

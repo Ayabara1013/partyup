@@ -1,3 +1,5 @@
+import type {StoryTags} from "@/lib/supabase/util/storyTags";
+
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 
 export type ChatChannel = `canon` | `turn` | `open`;
@@ -15,11 +17,14 @@ export type GameSettings = {
     rollingStick: any;
     talkingStick: string;
     openMute?: any;
+    storyTags?: StoryTags; // fableUpdates2 task 19
 };
 
 // v3: only the fields the chat UI reads are saved; v4: saved as {cursor, messages} so the sync cursor is written
-// together with the messages it covers (older versions are dropped by lsInGame.clear.legacy)
-const CHAT_LOG_VERSION = 4;
+// together with the messages it covers; v5: one copy per account and game (fableUpdates2 task 32: the GM's copy holds
+// GM-only rows, which another account signing in on the same browser must not load). Older versions are dropped by
+// lsInGame.clear.legacy.
+const CHAT_LOG_VERSION = 5;
 
 // A game's saved chat: the messages plus the sync cursor (newest updatedAt among fetched rows) they are complete up to
 export type SavedChat = {
@@ -28,7 +33,7 @@ export type SavedChat = {
 };
 
 const keys = {
-    chatLog: (gid: string) => `${gid}-chatLog-v${CHAT_LOG_VERSION}`,
+    chatLog: (gid: string, uid: string) => `${uid}-${gid}-chatLog-v${CHAT_LOG_VERSION}`,
     settings: (gid: string) => `${gid}-settings`,
 };
 
@@ -63,10 +68,10 @@ function normalizeMessage(m: any): CachedMessage {
     return {...m, channel: Array.isArray(m.channel) ? m.channel : [m.channel]};
 }
 
-// The fields the chat UI reads (the same columns as MESSAGE_COLUMNS in inGame.ts). Messages are kept with only
+// The fields the chat keeps (the same columns as MESSAGE_COLUMNS in inGame.ts). Messages are kept with only
 // these, in memory (useGameMessages) and in the saved copy.
 const SAVED_MESSAGE_FIELDS = [`id`, `channel`, `createdAt`, `updatedAt`, `editedAt`, `playerId`, `system`,
-    `messageText`, `log`, `deleted`, `isPinned`, `replyTo`, `locked`] as const;
+    `messageText`, `log`, `deleted`, `isPinned`, `replyTo`, `locked`, `tags`, `promptTagId`, `visibleTo`] as const;
 
 export function slimMessage(message: CachedMessage): CachedMessage {
     const saved: Record<string, unknown> = {};
@@ -78,8 +83,9 @@ export function slimMessage(message: CachedMessage): CachedMessage {
 
 const lsInGame = {
     get: {
-        chatLog: (gid: string): SavedChat => {
-            const saved = read<{ cursor?: string | null; messages?: any[] } | null>(keys.chatLog(gid), null);
+        // A game's saved chat for the signed-in account (uid)
+        chatLog: (gid: string, uid: string): SavedChat => {
+            const saved = read<{ cursor?: string | null; messages?: any[] } | null>(keys.chatLog(gid, uid), null);
             return {
                 cursor: typeof saved?.cursor === `string` ? saved.cursor : null,
                 messages: Array.isArray(saved?.messages) ? saved.messages.map(normalizeMessage) : [],
@@ -89,15 +95,15 @@ const lsInGame = {
             read<GameSettings>(keys.settings(gid), {loaded: false, rollingStick: ``, talkingStick: ``, openMute: null}),
     },
     set: {
-        chatLog: (gid: string, messages: CachedMessage[], cursor: string | null) => {
-            if (gid && messages) write(keys.chatLog(gid), {cursor, messages: messages.map(slimMessage)});
+        chatLog: (gid: string, uid: string, messages: CachedMessage[], cursor: string | null) => {
+            if (gid && uid && messages) write(keys.chatLog(gid, uid), {cursor, messages: messages.map(slimMessage)});
         },
         settings: (gid: string, settings: GameSettings) => {
             if (gid && settings) write(keys.settings(gid), settings);
         },
     },
     clear: {
-        chatLog: (gid: string) => remove(keys.chatLog(gid)),
+        chatLog: (gid: string, uid: string) => remove(keys.chatLog(gid, uid)),
         legacy: () => {
             // remove chat logs from older cache versions
             if (!hasStorage()) return;

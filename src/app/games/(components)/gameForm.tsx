@@ -117,7 +117,7 @@ export default function GameForm({title, description, initial = EMPTY_GAME, curr
     };
 
     return (
-        <div className="centered-page">
+        <div className="centered-page" data-page="game-form">
             <form className="panel game-form" onSubmit={submit} noValidate>
                 <header className="panel__bar">
                     <div className="panel__title">

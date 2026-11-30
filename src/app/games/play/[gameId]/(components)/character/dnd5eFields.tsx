@@ -61,7 +61,7 @@ export default function Dnd5eFields({draft, set, errors}: Props) {
             <section className="character-form__section">
                 <div className="character-form__heading-row">
                     <h3 className="character-form__heading">Ability scores</h3>
-                    <div className="flex gap-2">
+                    <div className="character-form__heading-actions">
                         <button type="button" className={SUBTLE_BUTTON_XS}
                                 onClick={() => set({scores: Object.fromEntries(ABILITIES.map((a, i) => [a.key, DND5E_STANDARD_ARRAY[i]])) as Dnd5eDraft[`scores`]})}>
                             Standard array

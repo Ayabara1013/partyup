@@ -4,6 +4,7 @@ import toast from "react-hot-toast";
 import {useContextMenuSetter} from "@/app/(context)/contextMenuContext";
 import {supabaseInGame} from "@/lib/supabase/db/inGame";
 import {capitalize} from "@/lib/util/strings";
+import {changeTagItem, StoryMenuInfo, StoryTagStep} from "@/app/games/play/[gameId]/(components)/chat/message/storyTagMenu";
 
 // The parts of a dice result's log this menu reads (the shape is in diceLog.ts)
 type RollLog = { groups?: { label?: string }[], adjustments?: unknown[] } | null;
@@ -12,16 +13,19 @@ type RollMenuProps = {
     items: ReactNode;
     messageId: string;
     log: RollLog;
+    // While tagging is on (fableUpdates2 task 19): the result's tags, and what "Change tag" needs (storyTagMenu.tsx)
+    story?: { tags: unknown, info: StoryMenuInfo } | null;
 };
 
 // The GM's menu on a dice result (chatMessage.tsx): the message's usual items, then "Modify roll", which turns the
 // same menu into further steps. Every step is marked data-menu-keep-open, so its clicks leave the menu open
 // (contextMenuContext.tsx); the usual items still close it on one click. "Add circumstance" asks which part (when
 // the result has several), then for a number and a note; applying it, or "Reset roll", closes the menu when the
-// database has saved it, and a refusal keeps it open. "Other" does nothing yet.
-export default function RollMenu({items, messageId, log}: RollMenuProps) {
+// database has saved it, and a refusal keeps it open. "Other" does nothing yet. While tagging is on, "Change tag" opens
+// the tag form (storyTagMenu.tsx).
+export default function RollMenu({items, messageId, log, story}: RollMenuProps) {
     const setContextMenu = useContextMenuSetter();
-    const [step, setStep] = useState<`first` | `modify` | `part` | `form`>(`first`);
+    const [step, setStep] = useState<`first` | `modify` | `part` | `form` | `tag`>(`first`);
     const [part, setPart] = useState(0);
     const [value, setValue] = useState(``);
     const [note, setNote] = useState(``);
@@ -75,7 +79,12 @@ export default function RollMenu({items, messageId, log}: RollMenuProps) {
         return <>
             {items}
             <li className="btn btn-ghost btn-sm" data-menu-keep-open onClick={() => setStep(`modify`)}>Modify roll</li>
+            {story && changeTagItem(() => setStep(`tag`))}
         </>;
+    }
+
+    if (step === `tag` && story) {
+        return <StoryTagStep messageId={messageId} tags={story.tags} story={story.info} onBack={() => setStep(`first`)}/>;
     }
 
     if (step === `part`) {

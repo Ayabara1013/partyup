@@ -6,7 +6,7 @@ export default async function Page({searchParams}: { searchParams: Promise<{ err
     const {error} = await searchParams
 
     return (
-        <div className="auth-page centered-page">
+        <div className="auth-page centered-page" data-page="auth">
             <section className="panel auth-card">
                 <header className="panel__bar">
                     <div className="panel__title">

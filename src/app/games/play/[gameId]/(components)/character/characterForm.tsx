@@ -11,6 +11,7 @@ import {
 } from "@/lib/character/build";
 import Dnd5eFields from "./dnd5eFields";
 import Pf2eFields from "./pf2eFields";
+import SummaryStrip from "./summaryStrip";
 import {SUBTLE_BUTTON} from "@/components/ui/buttonClasses";
 
 export type CharacterSystem = `dnd5e` | `pf2e`;
@@ -134,7 +135,7 @@ export default function CharacterForm({system, gameName, playerName, onClose, on
 
                 <footer className="character-form__footer panel__footer">
                     {submitted && Object.keys(errors).length > 0 &&
-                      <span className="field__error mr-auto">Fix the highlighted fields to continue.</span>}
+                      <span className="field__error character-form__error">Fix the highlighted fields to continue.</span>}
                     <button type="button" className={SUBTLE_BUTTON} onClick={onClose}
                             disabled={saving}>Cancel</button>
                     <button type="submit" className="btn btn-sm btn-primary" disabled={saving}>
@@ -151,27 +152,6 @@ export default function CharacterForm({system, gameName, playerName, onClose, on
 const finite = (n: number) => Number.isFinite(n);
 const show = (n: number | null) => n === null || !finite(n) ? `—` : String(n);
 const showSigned = (n: number) => finite(n) ? signed(n) : `—`;
-
-function SummaryStrip({title, subtitle, stats, saves}: {
-    title: string, subtitle: string, stats: [string, string][], saves: [string, string][]
-}) {
-    return (
-        <div className="character-summary">
-            <div className="character-summary__who">
-                <span className="character-summary__name">{title || `Unnamed character`}</span>
-                <span className="panel__hint">{subtitle || `Choose a class`}</span>
-            </div>
-            <dl className="character-summary__stats">
-                {stats.map(([label, value]) =>
-                    <div key={label} className="character-summary__stat"><dt>{label}</dt><dd>{value}</dd></div>)}
-            </dl>
-            <dl className="character-summary__saves">
-                <span className="character-summary__saves-label">Saves</span>
-                {saves.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
-            </dl>
-        </div>
-    );
-}
 
 function Dnd5eSummaryStrip({draft}: { draft: Dnd5eDraft }) {
     const s = dnd5eSummary(draft);

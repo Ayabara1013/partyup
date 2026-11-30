@@ -35,9 +35,9 @@ export default function MyGamesList({type, games, loading, userId, updateGames, 
             </header>
             <div className="panel__body">
                 {loading
-                    ? <div className="flex justify-center py-6"><span className="loading loading-dots loading-md"/></div>
+                    ? <div className="panel__loading"><span className="loading loading-dots loading-md"/></div>
                     : games.length === 0
-                        ? <p className="panel__hint py-4 text-center">{empty}</p>
+                        ? <p className="panel__hint panel__empty">{empty}</p>
                         : games.map((game) =>
                             <GameCard key={game.id} game={game} isGm={type === `gm`} userId={userId}
                                       updateGames={updateGames}/>)
@@ -57,16 +57,16 @@ type GameCardProps = {
 const GameCard = memo(function GameCard({game, isGm, userId, updateGames}: GameCardProps) {
     const players: any[] = game.players ?? [];
     const seats: number = game.maxPlayers;
-    const countClass = players.length >= seats ? `text-success` : players.length < MIN_PLAYERS ? `text-warning` : ``;
+    const countClass = players.length >= seats ? `game-card__count--full` : players.length < MIN_PLAYERS ? `game-card__count--short` : ``;
 
     return (
         <article className="game-card soft-card">
             <div className="game-card__top">
                 <div className="game-card__info">
-                    <span className="game-card__name card-title">{game.name}</span>
-                    <span className="badge badge-ghost badge-sm uppercase">{game.system}</span>
+                    <span className="game-card__name game-tile__title">{game.name}</span>
+                    <span className="badge badge-ghost badge-sm game-card__system">{game.system}</span>
                     {game.premade &&
-                      <span className="badge badge-ghost badge-sm max-w-full" title={game.premade}><span className="truncate">{game.premade}</span></span>}
+                      <span className="badge badge-ghost badge-sm game-tile__premade" title={game.premade}><span className="game-tile__premade-text">{game.premade}</span></span>}
                     {!game.isPublic && <span className="badge badge-outline badge-sm">Private</span>}
                     <span className={`badge badge-sm ${game.started ? `badge-success badge-outline` : `badge-ghost`}`}>
                         {game.started ? `In progress` : `Not started`}
@@ -77,7 +77,7 @@ const GameCard = memo(function GameCard({game, isGm, userId, updateGames}: GameC
             </div>
 
             <div className="game-card__seats">
-                <span className={`game-card__count card-seat-count ${countClass}`}>{players.length} / {seats}</span>
+                <span className={`game-card__count game-tile__seat-count ${countClass}`}>{players.length} / {seats}</span>
                 <SeatList game={game} players={players} seats={seats} userId={userId}/>
             </div>
         </article>

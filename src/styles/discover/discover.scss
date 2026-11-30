@@ -28,6 +28,13 @@
       opacity: 0.6;
     }
   }
+
+  // The "Show more" row under the results
+  &__more {
+    display: flex;
+    justify-content: center;
+    padding-top: 0.75rem;
+  }
 }
 
 .discover-filters {

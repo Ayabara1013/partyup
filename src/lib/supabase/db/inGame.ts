@@ -1,11 +1,13 @@
 import {objectToCamel, objectToSnake} from "@/lib/util/camelSnake";
 import {supabase} from "@/lib/supabase/client/client";
 import toast from "react-hot-toast";
-import type {CachedMessage} from "@/lib/util/localStorage";
+import type {CachedMessage, ChatChannel} from "@/lib/util/localStorage";
+import type {StoryTags} from "@/lib/supabase/util/storyTags";
+import {type LiveHandle, openLive} from "@/lib/supabase/util/liveChannel";
 
 // The message columns the chat reads (useGameMessages trims realtime rows to the same fields)
 const MESSAGE_COLUMNS = `id, created_at, updated_at, edited_at, player_id, channel, message_text, log, system,
-    deleted, is_pinned, reply_to, locked`;
+    deleted, is_pinned, reply_to, locked, tags, prompt_tag_id, visible_to`;
 
 // Pages are read until one comes back empty, so a lower "Max rows" setting (1000 on 2026-11-12) still works
 const MESSAGE_PAGE_SIZE = 1000;
@@ -15,6 +17,11 @@ type MessageHandlers = {
     delete: (id: string) => void;            // a hard-deleted row (may belong to another game: deletes can't be filtered)
     subscribed: () => void;                  // after every join and re-join, so the caller can fetch what it missed
 };
+
+// The channels a new message goes to: GM canon posts also go to turn so players can respond to them. Shared by
+// addMessage and the sender's pending copy (useGameMessages.ts).
+export const messageChannels = (channel: string): ChatChannel[] =>
+    channel === `canon` ? [`canon`, `turn`] : [channel as ChatChannel];
 
 const supabaseInGame = {
     get: {
@@ -45,9 +52,10 @@ const supabaseInGame = {
             return error || !data ? null : objectToCamel(data);
         }
     },
+    // Both come back by themselves if the server closes them (openLive, fableUpdates2 task 38); close the handle to stop
     live: {
-        messages: (gameId: string, on: MessageHandlers) => {
-            return supabase
+        messages: (gameId: string, on: MessageHandlers): LiveHandle => openLive(() =>
+            supabase
                 .channel(`messages-${gameId}-${crypto.randomUUID()}`)
                 .on(
                     `postgres_changes`,
@@ -65,13 +73,12 @@ const supabaseInGame = {
                             on.change(objectToCamel([payload.new]) as CachedMessage[]);
                         }
                     }
-                )
-                .subscribe((status) => {
-                    if (status === `SUBSCRIBED`) on.subscribed();
-                });
-        },
-        settings: (gameId: string, handler: (payload: any) => void) => {
-            return supabase
+                ),
+            {onSubscribed: () => on.subscribed()}
+        ),
+        // onRejoined: after a rejoin or a rebuild, so the caller can read the row again (changes meanwhile are missed)
+        settings: (gameId: string, handler: (payload: any) => void, onRejoined?: () => void): LiveHandle => openLive(() =>
+            supabase
                 .channel(`settings-${gameId}-${crypto.randomUUID()}`)
                 .on(
                     `postgres_changes`,
@@ -84,35 +91,48 @@ const supabaseInGame = {
                     (payload) => {
                         if (payload.eventType !== `DELETE`) handler(objectToCamel(payload.new)); // no row on a delete
                     }
-                )
-                .subscribe();
-        }
+                ),
+            {onSubscribed: (again) => again && onRejoined?.()}
+        ),
     },
     set: {
-        addMessage: async (gameId: string, messageText: string, userId: string, channel: string, promptInfo: any = null, replyTo: string | null = null) => {
-            // GM canon posts also go to turn so players can respond to them
-            const channels = channel === `canon` ? [`canon`, `turn`] : [channel];
+        // The saved row (the columns the chat reads), or null on an error. `id`: chosen by the caller, so the sender's
+        // pending copy and the saved row are the same message (useGameMessages.ts, fableUpdates2 task 23).
+        // `promptTagId`: a GM's roll prompt's tag (prompt_tag_id, fableUpdates2 task 33; only the GM may send one).
+        // `visibleTo`: who besides the GM may read it (visible_to, task 32; `[]` the GM only; only the GM may send one).
+        addMessage: async (gameId: string, messageText: string, userId: string, channel: string, promptInfo: any = null, replyTo: string | null = null, id?: string, promptTagId: string | null = null, visibleTo: string[] | null = null): Promise<CachedMessage | null> => {
             const {data, error} = await supabase.from(`game_chat_messages`).insert([objectToSnake({
+                ...(id && {id}),
                 gameId,
                 messageText,
                 playerId: userId,
-                channel: channels,
+                channel: messageChannels(channel),
                 promptInfo: promptInfo,
                 ...(replyTo && {replyTo}),
+                ...(promptTagId && {promptTagId}),
+                ...(visibleTo && {visibleTo}),
                 tags: []
-            })]).select(`id`);
+            })]).select(MESSAGE_COLUMNS).single();
 
             if (error) {
                 toast.error(`Could not send message.`);
                 return null;
             }
-            return objectToCamel(data);
+            return objectToCamel(data) as CachedMessage;
         },
         talkingStick: async (gameId: string, playerId: string) => {
             const {data, error} = await supabase.from(`game_settings`)
                 .update(objectToSnake({talkingStick: playerId})).eq(`game_id`, gameId).select(`game_id`).single();
             if (error) toast.error(`Could not update talking stick.`)
-        }
+        },
+        // The GM's story tags settings (fableUpdates2 task 19). Sent as they are: objectToSnake would also rename the
+        // keys inside the value (topLabel), which the column's check reads. False on an error.
+        storyTags: async (gameId: string, storyTags: StoryTags) => {
+            const {error} = await supabase.from(`game_settings`)
+                .update({story_tags: storyTags}).eq(`game_id`, gameId).select(`game_id`).single();
+            if (error) toast.error(`Could not save the story tags.`);
+            return !error;
+        },
     },
     edit: {
         message: {
@@ -156,6 +176,15 @@ const supabaseInGame = {
                     return null;
                 }
                 return objectToCamel(data);
+            },
+            // A message's story tags (fableUpdates2 task 19, storyTags.ts): only the GM (chat_message_access). False on
+            // an error.
+            tags: async (messageId: string, tags: string[]) => {
+                const {error} = await supabase.from(`game_chat_messages`)
+                    .update({tags})
+                    .eq(`id`, messageId).select(`id`).single();
+                if (error) toast.error(`Could not change the tag.`);
+                return !error;
             },
             // Soft delete (true) or restore (false): the row stays; the UI hides `deleted` messages unless the GM shows them
             delete: async (messageId: string, deleted: boolean) => {

@@ -1,6 +1,6 @@
 'use client'
 
-import {useEffect, useRef, useState} from "react";
+import {Fragment, useEffect, useRef, useState} from "react";
 import ChatMessageRenderer from "@/app/games/play/[gameId]/(components)/chat/message/chatMessageRenderer";
 import {supabaseInGame} from "@/lib/supabase/db/inGame";
 import Avatar from "@/components/ui/avatar";
@@ -8,18 +8,27 @@ import {summarizeDiceLog} from "@/lib/supabase/util/diceLog";
 import {
     authorName, findAuthor, formatDiscordTime, gameMembers
 } from "@/app/games/play/[gameId]/(components)/chat/message/messageUtil";
+import {groupPinned, StoryScheme} from "@/lib/supabase/util/storyTags";
+import type {CachedMessage} from "@/lib/util/localStorage";
+import {ResultPanel} from "@/app/games/play/[gameId]/(components)/chat/message/rollResult";
 
 type PinnedMessagesProps = {
     pinned: any[];
+    results: Map<string, CachedMessage[]>; // each roll's dice results in this chat, drawn on a pinned roll's card (task 43)
     game: any;
     isGm: boolean;
     onJump: (messageId: string) => void;
+    scheme: StoryScheme; // the game's story tags way (fableUpdates2 task 19)
 };
 
-// Pin button for a chat window header; opens a Discord-style "Pinned Messages" popover.
-export default function PinnedChatMessages({pinned, game, isGm, onJump}: PinnedMessagesProps) {
+// Pin button for a chat window header; opens a Discord-style "Pinned Messages" popover. While story tags are on, the
+// pins are grouped by tag (storyTags.ts groupPinned: story order, untagged last, newest first inside a group); with
+// no tagged pin, or tagging off, they are one list, newest first.
+export default function PinnedChatMessages({pinned, results, game, isGm, onJump, scheme}: PinnedMessagesProps) {
     const [open, setOpen] = useState(false);
     const rootRef = useRef<HTMLDivElement | null>(null);
+    const groups = open && scheme !== `none` ? groupPinned(pinned, scheme) : null;
+    const grouped = groups?.some((group) => group.label) ? groups : null;
 
     // Close on outside click or Escape
     useEffect(() => {
@@ -38,6 +47,14 @@ export default function PinnedChatMessages({pinned, game, isGm, onJump}: PinnedM
         };
     }, [open]);
 
+    const card = (message: CachedMessage) =>
+        <PinnedCard key={message.id} message={message} game={game} isGm={isGm}
+                    results={results.get(message.id)?.filter((result) => !result.deleted)}
+                    onJump={() => {
+                        setOpen(false);
+                        onJump(message.id);
+                    }}/>;
+
     return (
         <div className="pinned" ref={rootRef}>
             <button className={`pinned__button ${open ? `pinned__button--open` : ``}`}
@@ -52,12 +69,13 @@ export default function PinnedChatMessages({pinned, game, isGm, onJump}: PinnedM
                 <div className="pinned__list">
                     {pinned.length === 0
                         ? <div className="pinned__empty">This chat doesn't have any pinned messages yet.</div>
-                        : pinned.map((message) =>
-                            <PinnedCard key={message.id} message={message} game={game} isGm={isGm}
-                                        onJump={() => {
-                                            setOpen(false);
-                                            onJump(message.id);
-                                        }}/>)
+                        : grouped
+                            ? grouped.map((group) =>
+                                <Fragment key={group.label}>
+                                    <div className="pinned__group">{group.label || `Untagged`}</div>
+                                    {group.messages.map(card)}
+                                </Fragment>)
+                            : pinned.map(card)
                     }
                 </div>
               </div>
@@ -66,7 +84,9 @@ export default function PinnedChatMessages({pinned, game, isGm, onJump}: PinnedM
     );
 }
 
-function PinnedCard({message, game, isGm, onJump}: { message: any, game: any, isGm: boolean, onJump: () => void }) {
+function PinnedCard({message, game, isGm, results, onJump}: {
+    message: any, game: any, isGm: boolean, results?: CachedMessage[], onJump: () => void
+}) {
     const name = authorName(message, game);
     // A dice result: the plain System avatar the chat shows, and its dice lines under the text
     const avatarUrl = message.system ? null : findAuthor(game, message.playerId)?.imageUrl;
@@ -77,11 +97,13 @@ function PinnedCard({message, game, isGm, onJump}: { message: any, game: any, is
         <div className="pinned__card">
             <Avatar src={avatarUrl} name={name} imageClassName="pinned__avatar"
                     fallbackClassName={message.system
-                        ? `pinned__avatar msg__avatar--fallback bg-black text-white`
+                        ? `pinned__avatar msg__avatar--fallback msg__avatar--system`
                         : `pinned__avatar pinned__avatar--fallback`}/>
             <div className="pinned__content">
                 <div className="msg__header">
                     <span className="msg__name">{name}</span>
+                    {/* A GM-only row (visible_to, fableUpdates2 task 32): only the GM has it */}
+                    {Array.isArray(message.visibleTo) && <span className="msg__tag msg__tag--gm-only">GM ONLY</span>}
                     <time className="msg__time">{time}</time>
                 </div>
                 <div className="msg__body">
@@ -93,12 +115,21 @@ function PinnedCard({message, game, isGm, onJump}: { message: any, game: any, is
                         {dice.lines.map((line, i) => <div key={i}>{line}</div>)}
                         {dice.totals && <div className="msg__dice-totals">{dice.totals}</div>}
                     </div>)}
+                {/* A pinned roll's dice results, as in the chat (task 43) */}
+                {results?.map((result) => <ResultPanel key={result.id} result={result} game={game}/>)}
             </div>
             <div className="pinned__actions">
                 <button className="btn btn-xs" onClick={onJump}>Jump</button>
                 {isGm &&
                   <button className="btn btn-xs btn-ghost btn-circle" aria-label="Unpin message" title="Unpin"
-                          onClick={() => supabaseInGame.edit.message.pinned(message.id, false)}>✕
+                          onClick={() => {
+                              void supabaseInGame.edit.message.pinned(message.id, false);
+                              // A roll's card also holds its pinned results (task 43): they go with it, or they'd come
+                              // back as cards of their own
+                              for (const result of results ?? []) {
+                                  if (result.isPinned) void supabaseInGame.edit.message.pinned(result.id, false);
+                              }
+                          }}>✕
                   </button>
                 }
             </div>

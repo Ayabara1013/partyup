@@ -21,7 +21,7 @@ export const metadata: Metadata = {
 export default function RootLayout({children,}: Readonly<{ children: React.ReactNode; }>) {
     return (
         <html lang="en" className={barlowCondensed.variable}>
-        <body className="antialiased dark">
+        <body className="dark">
         <Providers>
             <div className="flex flex-col h-screen">
                 <NavBar/>

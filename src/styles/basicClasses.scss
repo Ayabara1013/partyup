@@ -1,6 +1,0 @@
-// Small shared helpers. `.h-full` intentionally extends Tailwind's h-full with max-height (layouts rely on it).
-
-.h-full {
-  max-height: 100%;
-  height: 100%;
-}

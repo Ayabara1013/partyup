@@ -40,10 +40,10 @@ export default memo(function DiscoverGameCard({game, userId}: DiscoverGameCardPr
         <article className="discover-card soft-card">
             <div className="discover-card__top">
                 <div className="discover-card__info">
-                    <span className="discover-card__name card-title">{game.name}</span>
+                    <span className="discover-card__name game-tile__title">{game.name}</span>
                     <span className="badge badge-ghost badge-sm">{gameSystems.valueToTitle[game.system] ?? game.system}</span>
                     {game.premade &&
-                      <span className="badge badge-ghost badge-sm max-w-full" title={game.premade}><span className="truncate">{game.premade}</span></span>}
+                      <span className="badge badge-ghost badge-sm game-tile__premade" title={game.premade}><span className="game-tile__premade-text">{game.premade}</span></span>}
                     {game.ageRestriction > 10 && <span className="badge badge-warning badge-outline badge-sm">{game.ageRestriction}+</span>}
                 </div>
                 <div className="discover-card__action">
@@ -70,7 +70,7 @@ export default memo(function DiscoverGameCard({game, userId}: DiscoverGameCardPr
             {game.description && <p className="discover-card__description">{game.description}</p>}
 
             <div className="discover-card__seats">
-                <span className="discover-card__count card-seat-count">{players.length} / {game.maxPlayers}</span>
+                <span className="discover-card__count game-tile__seat-count">{players.length} / {game.maxPlayers}</span>
                 <ul className="seat-list">
                     {players.map((player) =>
                         <li key={player.id} className={`seat ${player.id === userId ? `seat--you` : `seat--filled`}`}>

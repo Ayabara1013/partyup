@@ -85,11 +85,23 @@
     font-size: 1.125rem;
     font-weight: 700;
   }
+
+  // An active game's Play button, at the row's end
+  &__active-play {
+    margin-left: auto;
+  }
+
+  // The signed-out hero's sign-in button: as wide as its text
+  &__sign-in {
+    align-self: flex-start;
+  }
 }
 
 // Quick-action tile: a neutral card that lights up its border on hover, like the navbar links
 .home-action {
-  @apply bg-neutral text-neutral-content shadow;
+  @apply bg-neutral text-neutral-content;
+  box-shadow: 0 1px 3px 0 color-mix(in srgb, var(--pu-shadow) 10%, transparent),
+  0 1px 2px -1px color-mix(in srgb, var(--pu-shadow) 10%, transparent);
   display: flex;
   align-items: center;
   gap: 0.875rem;

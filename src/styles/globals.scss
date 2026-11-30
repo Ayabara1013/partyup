@@ -1,8 +1,21 @@
-@use "@/styles/basicClasses.scss";
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+// The app's own theme variables (fableUpdates2/design/css-classes.md): what DaisyUI has no variable for. The only
+// place a colour is written out; every rule takes its colours from these or from DaisyUI's (--p, --n, --b1, ...).
+// A see-through version is color-mix(in srgb, var(--pu-x) 30%, transparent).
+:root {
+    --pu-page-bg: #0f172a; // Tailwind's slate-900
+    --pu-page-text: #fff;
+    --pu-mention: #5865f2;
+    --pu-mention-text: #dee0fc;
+    --pu-mention-text-hover: #fff;
+    --pu-shadow: #000;
+    --pu-panel-radius: 0.75rem;
+    --pu-system-avatar-bg: #000; // the System avatar on dice results (play page)
+    --pu-system-avatar-text: #fff;
+}
 
 // Barlow Condensed is loaded with next/font in app/layout.tsx (variable set on <html>)
 * {
@@ -14,10 +27,11 @@ textarea {
     resize: none;
 }
 
-// <body> carries this class (app/layout.tsx)
+// <body> carries this class (app/layout.tsx): the page's background and text
 .dark {
     @layer components {
-        @apply bg-slate-900 text-white;
+        background-color: var(--pu-page-bg);
+        color: var(--pu-page-text);
     }
 }
 
@@ -50,29 +64,16 @@ html {
 body {
     position: relative; // keep page content above the html background pattern
     z-index: 1;
-}
-
-// Right-click menu surface (contextMenuContext)
-.pseudo-input {
-    flex-shrink: 1;
-    padding-left: 1rem;
-    padding-right: 1rem;
-    font-size: 1rem;
-    border-width: 1px;
-    border-color: oklch(var(--bc) / var(--tw-border-opacity));
-    --tw-border-opacity: 0;
-    --tw-bg-opacity: 1;
-    background-color: oklch(var(--b1) / var(--tw-bg-opacity));
-    border-radius: var(--rounded-btn, 0.5rem);
-
-    & button:hover {
-        @apply input-primary;
-    }
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
 }
 
 // Card used across the app (chat windows, tool panels, your games): neutral surface, header bar, body
 .panel {
-    @apply bg-neutral text-neutral-content rounded-xl shadow;
+    @apply bg-neutral text-neutral-content;
+    border-radius: var(--pu-panel-radius);
+    box-shadow: 0 1px 3px 0 color-mix(in srgb, var(--pu-shadow) 10%, transparent),
+    0 1px 2px -1px color-mix(in srgb, var(--pu-shadow) 10%, transparent);
     position: relative;
     display: flex;
     flex-direction: column;
@@ -124,9 +125,43 @@ body {
         @extend .thin-scrollbar;
     }
 
+    // A wrapping row of cards in a panel body (the play page's Dev. Misc, with .panel__body); after __body, so its
+    // direction wins
+    &__actions {
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-content: flex-start;
+        gap: 0.5rem;
+    }
+
     &__hint {
         font-size: 0.875rem;
         opacity: 0.6;
+    }
+
+    // A centered spinner row while the body loads; --large where the panel gives it more room (Discover, invite)
+    &__loading {
+        display: flex;
+        justify-content: center;
+        padding-top: 1.5rem;
+        padding-bottom: 1.5rem;
+
+        &--large {
+            padding-top: 2rem;
+            padding-bottom: 2rem;
+        }
+    }
+
+    // A centered "nothing here" line (with .panel__hint); --large as above
+    &__empty {
+        padding-top: 1rem;
+        padding-bottom: 1rem;
+        text-align: center;
+
+        &--large {
+            padding-top: 1.5rem;
+            padding-bottom: 1.5rem;
+        }
     }
 
     // Shared by the create/edit game form, the invite page, the sign-in error page and the character form
@@ -140,18 +175,35 @@ body {
 }
 
 // Shared by the Your Games and Discover cards (by owner's decision: these stay identical)
-.card-title {
-    @apply text-primary;
-    font-size: 1.375rem;
-    font-weight: 700;
-    line-height: 1.2;
-}
+.game-tile {
+    // The game's name. Was .card-title, which is also a DaisyUI class: the flex, centring and gap it gave are kept.
+    &__title {
+        @apply text-primary;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        font-size: 1.375rem;
+        font-weight: 700;
+        line-height: 1.2;
+    }
 
-.card-seat-count {
-    flex-shrink: 0;
-    font-size: 1.125rem;
-    font-weight: 700;
-    white-space: nowrap;
+    &__seat-count {
+        flex-shrink: 0;
+        font-size: 1.125rem;
+        font-weight: 700;
+        white-space: nowrap;
+    }
+
+    // The premade campaign badge: never wider than the card, a long name ends in "…"
+    &__premade {
+        max-width: 100%;
+    }
+
+    &__premade-text {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
 }
 
 // Centers the initial-letter fallback Avatar (components/ui/avatar.tsx) renders without a picture
@@ -190,7 +242,7 @@ body {
     color: oklch(var(--bc));
     border: 1px solid oklch(var(--bc) / 0.1);
     border-radius: 0.75rem;
-    box-shadow: 0 10px 25px -5px rgb(0 0 0 / 0.5);
+    box-shadow: 0 10px 25px -5px color-mix(in srgb, var(--pu-shadow) 50%, transparent);
 }
 
 // Searchable dropdown (searchSelect.tsx): a .field__input with a floating list below it
@@ -348,7 +400,9 @@ body {
 
 // Top navigation bar: same neutral surface and primary accents as the play page panels
 .app-nav {
-    @apply bg-neutral text-neutral-content shadow;
+    @apply bg-neutral text-neutral-content;
+    box-shadow: 0 1px 3px 0 color-mix(in srgb, var(--pu-shadow) 10%, transparent),
+    0 1px 2px -1px color-mix(in srgb, var(--pu-shadow) 10%, transparent);
     position: relative;
     z-index: 10;
     flex-shrink: 0;
@@ -356,13 +410,13 @@ body {
     padding: 0.25rem 1rem;
     border-bottom: 1px solid oklch(var(--nc) / 0.1);
 
-    // Lets the brand shrink below its text's width, so a long name can't push the links or the account button
+    // Lets the brand shrink below its text's width, so "PartyUp" can't push the links or the account button
     .navbar-start {
         min-width: 0;
     }
 
-    // "PartyUp", or the game's name on its pages (navBar.tsx). A name that doesn't fit ends in "…" until it
-    // scrolls; while it scrolls, the text moves as one block and nothing is cut off with "…".
+    // "PartyUp" on every page (navBar.tsx; a game's name shows in the play page's header, fableUpdates2 task 42).
+    // On one line; ends in "…" if a window is too narrow for it.
     &__brand {
         @apply text-primary;
         display: block;
@@ -374,13 +428,27 @@ body {
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.05em;
+    }
 
-        &[data-scrolling] {
-            text-overflow: clip;
+    // The page links in the middle: wide windows only (narrow windows list them in the account menu)
+    &__links {
+        display: none;
 
-            > span {
-                display: inline-block;
-            }
+        @media (min-width: 1024px) {
+            display: flex;
+        }
+    }
+
+    &__link-list {
+        display: flex;
+        align-items: center;
+        gap: 0.25rem;
+    }
+
+    // A page link in the account menu: narrow windows only
+    &__menu-link {
+        @media (min-width: 1024px) {
+            display: none;
         }
     }
 
@@ -441,21 +509,21 @@ body {
     padding: 0 0.125rem;
     border-radius: 0.1875rem;
     font-weight: 500;
-    color: #dee0fc;
-    background-color: rgb(88 101 242 / 0.3);
+    color: var(--pu-mention-text);
+    background-color: color-mix(in srgb, var(--pu-mention) 30%, transparent);
     cursor: pointer;
     user-select: none;
     transition: background-color 50ms ease-out, color 50ms ease-out;
 
     &:hover {
-        color: #fff;
-        background-color: #5865f2;
+        color: var(--pu-mention-text-hover);
+        background-color: var(--pu-mention);
     }
 }
 
-// Selected badge in the editor (arrowing onto it)
-.mention.is-selected,
-.slate-badge.is-selected {
+// Selected badge in the editor (arrowing onto it; badgeElement.tsx)
+.mention--selected,
+.slate-badge--selected {
     box-shadow: 0 0 0 2px oklch(var(--p) / 0.6);
 }
 
@@ -480,13 +548,28 @@ body {
     }
 }
 
-// Right-click menu: single column, text-base items
+// Right-click menu (contextMenuContext): an input-like surface, placed where the click was, one column of
+// text-base items. Was .pseudo-input (the surface) and .context-menu on the same element.
 .context-menu {
+    position: absolute;
+    z-index: 40;
+    flex-shrink: 1;
+    font-size: 1rem;
+    border-width: 1px;
+    border-color: oklch(var(--bc) / var(--tw-border-opacity));
+    --tw-border-opacity: 0;
+    --tw-bg-opacity: 1;
+    background-color: oklch(var(--b1) / var(--tw-bg-opacity));
+    border-radius: var(--rounded-btn, 0.5rem);
     display: flex;
     flex-direction: column;
     gap: 0.125rem;
     min-width: 11rem;
     padding: 0.25rem;
+
+    & button:hover {
+        @apply input-primary;
+    }
 
     & > li {
         width: 100%;
@@ -509,6 +592,11 @@ body {
     font-size: 0.8125rem;
     font-weight: 400;
     opacity: 0.55;
+}
+
+// An entry that ends something (GM Tools: "Send … to grave")
+.context-menu__danger {
+    @apply text-error;
 }
 
 // "Back" at the top of a menu's second step (rollMenu.tsx): dimmer than the entries, with a line under it
@@ -551,5 +639,112 @@ body {
         flex-direction: column;
         gap: 0.5rem;
         width: 13rem;
+    }
+}
+
+// "Ask for a roll"'s preview (gmTools.tsx): the command a choice sends, as the GM would type it. Its text never widens
+// the menu (contain: it wraps at 14rem, or the menu's width if wider), and the shown command shares one grid cell with
+// every command the step's choices would show (hidden), so pointing at a choice doesn't change the menu's size.
+.context-menu > .context-menu__preview {
+    display: grid;
+    contain: inline-size;
+    min-width: 14rem;
+    margin-top: 0.25rem;
+    padding: 0.375rem 0.75rem 0.25rem;
+    border-top: 1px solid oklch(var(--bc) / 0.1);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.75rem;
+    font-weight: 400;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    opacity: 0.7;
+
+    & > span {
+        grid-area: 1 / 1;
+        font-family: inherit; // the global * rule would give them the body font
+    }
+
+    & > .context-menu__preview-size {
+        visibility: hidden;
+    }
+}
+
+// The app's popup (popupModalContext.tsx), on DaisyUI's modal-box: the close button in the corner and the title
+.popup-modal {
+    &__close {
+        position: absolute;
+        top: 0.5rem;
+        right: 0.5rem;
+    }
+
+    &__title {
+        font-size: 1.5rem;
+        line-height: 2rem;
+        font-weight: 700;
+    }
+}
+
+// While the app's popup is open, DaisyUI locks the page's scrolling and keeps room for a scrollbar
+// (scrollbar-gutter: stable). The pages scroll inside their panels and never have one, so that room was an empty
+// strip and everything behind the popup narrowed (fableUpdates2 task 49). The doubled :root weighs as much as
+// DaisyUI's rule, and this one comes later (after @tailwind components), so it wins.
+:root:root:has(.modal[open]) {
+    scrollbar-gutter: auto;
+}
+
+// A quiet secondary button's outline (SUBTLE_BUTTON in buttonClasses.ts, on DaisyUI's btn btn-ghost)
+.subtle-button {
+    border-width: 1px;
+    border-color: oklch(var(--nc) / 0.2);
+}
+
+// The chat colour picker (chatColourPicker.tsx; Settings, and the play page's Your Colour popup): the five base
+// colours, any colour, "No colour", a sample message and Save. The swatches' own colours are inline styles.
+.colour-picker {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    width: 100%;
+
+    &__row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    &__swatch {
+        width: 1.75rem;
+        height: 1.75rem;
+        border-radius: 9999px;
+        border: 2px solid transparent;
+
+        &--chosen {
+            border-color: oklch(var(--bc));
+        }
+    }
+
+    // The "any colour" input
+    &__any {
+        width: 2.25rem;
+        height: 2rem;
+        cursor: pointer;
+        background-color: transparent;
+    }
+
+    // A message as the chat draws it: the tint (inline) over the chat's background
+    &__sample {
+        @apply bg-neutral;
+        padding: 0.25rem;
+        border-radius: 0.25rem;
+    }
+
+    &__sample-msg {
+        padding: 0.5rem 0.75rem;
+        border-radius: 0.25rem;
+    }
+
+    &__sample-name {
+        font-weight: 600;
     }
 }

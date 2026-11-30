@@ -1,6 +1,7 @@
 import toast from "react-hot-toast";
 import {supabase} from "@/lib/supabase/client/client";
 import type {CharacterSheet} from "@/lib/assets/classes/characterSheet";
+import {type LiveHandle, openLive} from "@/lib/supabase/util/liveChannel";
 
 // Characters live in "game_character" (whole sheet in `data`). Rules are enforced by database functions:
 // one living character per player per game, creating needs game_player.can_create_character,
@@ -15,7 +16,35 @@ export type CharacterSummary = RosterCharacter & {
     level: number;
     hitPoints: { current: number, maximum: number, temporary: number } | null;
     dead: boolean;        // only dead characters can be sent to the grave
+    weapons: string[];    // the weapon names, for an attack prompt's picker (fableUpdates2 task 37)
+    passivePerception: number | null; // a passive Perception prompt's value (fableUpdates2 task 32); null without one
 };
+
+// D&D 5e: the sheet's passive Perception; Pathfinder: 10 + Perception (the owner's choice, task 32); null without it
+function passivePerceptionOf(c: { system?: unknown, passivePerception?: unknown, perception?: unknown }): number | null {
+    const total = (stat: unknown) => {
+        const value = (stat as { total?: unknown } | null)?.total;
+        return typeof value === `number` && Number.isFinite(value) ? value : null;
+    };
+    if (c.system === `dnd5e`) return total(c.passivePerception);
+    if (c.system !== `pf2e`) return null;
+    const perception = total(c.perception);
+    return perception === null ? null : 10 + perception;
+}
+
+// A character's weapon names, as the roll function reads its weapons (character_stats.ts weaponsOf): D&D 5e
+// `attacks`, Pathfinder `strikes`. In sheet order, each name once (any case), empty names left out.
+type WeaponLists = { system?: unknown, attacks?: unknown, strikes?: unknown };
+function weaponNames(c: WeaponLists | null | undefined): string[] {
+    const raw = c?.system === `dnd5e` ? c.attacks : c?.strikes;
+    const list: unknown[] = Array.isArray(raw) ? raw : [];
+    const names: string[] = [];
+    for (const weapon of list) {
+        const name = String((weapon as { name?: unknown } | null)?.name ?? ``).trim();
+        if (name && !names.some((n) => n.toLowerCase() === name.toLowerCase())) names.push(name);
+    }
+    return names;
+}
 
 // Dead by the sheet: D&D 5e at 3 failed death saves, Pathfinder 2e at Dying 4.
 // (The database function send_character_to_grave applies the same rule.)
@@ -29,6 +58,9 @@ export type RosterEntry = {
 };
 
 export type GraveCharacter = RosterCharacter & { ownerUid: string, archivedAt: string };
+
+// One character's whole row, for the read-only sheet view (fableUpdates2 task 41); `sheet` is untrusted JSON
+export type CharacterRow = RosterCharacter & { ownerUid: string | null, sheet: CharacterSheet };
 
 // Normalizes the D&D / PF2e sheet fields picked by the roster query into one shape
 export function summarizeCharacter(c: any): CharacterSummary {
@@ -48,6 +80,8 @@ export function summarizeCharacter(c: any): CharacterSummary {
         dead: isDnd
             ? (Number(c.deathSaves?.failures) || 0) >= DND5E_DEATH_FAILURES
             : (Number(c.dying) || 0) >= PF2E_DEAD_AT_DYING,
+        weapons: weaponNames(c),
+        passivePerception: passivePerceptionOf(c),
     };
 }
 
@@ -60,7 +94,9 @@ const supabaseCharacter = {
                     id, name, system,
                     race:data->>race, ancestry:data->>ancestry, heritage:data->>heritage,
                     level:data->level, classes:data->classes, pfClass:data->class->>name,
-                    hitPoints:data->hitPoints, deathSaves:data->deathSaves, dying:data->dying)`)
+                    hitPoints:data->hitPoints, deathSaves:data->deathSaves, dying:data->dying,
+                    attacks:data->attacks, strikes:data->strikes,
+                    passivePerception:data->passivePerception, perception:data->perception)`)
                 .eq(`game_id`, gameId);
             if (error) {
                 console.error(error);
@@ -71,6 +107,33 @@ const supabaseCharacter = {
                 canCreateCharacter: row.can_create_character,
                 character: row.character ? summarizeCharacter(row.character) : null,
             }));
+        },
+
+        // One player's weapon names (their living character's), for the GM's prompt dialog (fableUpdates2 task 37);
+        // null when they have no character, or the read failed
+        weapons: async (gameId: string, userId: string): Promise<string[] | null> => {
+            const {data, error} = await supabase.from(`game_player`)
+                .select(`character:character_id (system, attacks:data->attacks, strikes:data->strikes)`)
+                .eq(`game_id`, gameId).eq(`user_id`, userId).maybeSingle();
+            if (error) {
+                console.error(error);
+                return null;
+            }
+            const character = (data as { character?: WeaponLists | null } | null)?.character;
+            return character ? weaponNames(character) : null;
+        },
+
+        // One character's whole sheet, for the read-only sheet view (fableUpdates2 task 41); every member of the game may
+        // read it (game_character_select_members). null when it isn't there, or the read failed.
+        sheet: async (characterId: string): Promise<CharacterRow | null> => {
+            const {data, error} = await supabase.from(`game_character`)
+                .select(`id, name, system, owner_uid, data`)
+                .eq(`id`, characterId).maybeSingle();
+            if (error) {
+                console.error(error);
+                return null;
+            }
+            return data ? {id: data.id, name: data.name, system: data.system, ownerUid: data.owner_uid, sheet: data.data} : null;
         },
 
         // Characters the GM sent to the grave, most recent first
@@ -88,12 +151,14 @@ const supabaseCharacter = {
     },
 
     live: {
-        // Calls onChange whenever a seat or a character in this game changes (refetch on change)
-        roster: (gameId: string, onChange: () => void) => supabase
-            .channel(`roster-${gameId}-${crypto.randomUUID()}`)
-            .on(`postgres_changes`, {event: `*`, schema: `public`, table: `game_player`, filter: `game_id=eq.${gameId}`}, onChange)
-            .on(`postgres_changes`, {event: `*`, schema: `public`, table: `game_character`, filter: `game_id=eq.${gameId}`}, onChange)
-            .subscribe(),
+        // Calls onChange whenever a seat or a character in this game changes (refetch on change), and after a rejoin or
+        // a rebuild, as changes meanwhile are missed (openLive, fableUpdates2 task 38); close the handle to stop
+        roster: (gameId: string, onChange: () => void): LiveHandle => openLive(() => supabase
+                .channel(`roster-${gameId}-${crypto.randomUUID()}`)
+                .on(`postgres_changes`, {event: `*`, schema: `public`, table: `game_player`, filter: `game_id=eq.${gameId}`}, onChange)
+                .on(`postgres_changes`, {event: `*`, schema: `public`, table: `game_character`, filter: `game_id=eq.${gameId}`}, onChange),
+            {onSubscribed: (again) => again && onChange()}
+        ),
     },
 
     set: {

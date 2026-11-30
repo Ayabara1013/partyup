@@ -25,7 +25,7 @@ export default function JoinRequestList({game, onAccepted}: JoinRequestListProps
         if (remaining.length === 0) hideModal();
     };
 
-    if (requests.length === 0) return <p className="panel__hint mt-4">No pending requests.</p>;
+    if (requests.length === 0) return <p className="panel__hint join-requests__empty">No pending requests.</p>;
 
     return (
         <ul className="join-requests">

@@ -49,7 +49,7 @@ export function LoginForm({next}: { next: string }) {
 
                 <div className="auth-card__actions">
                     {PROVIDERS.map(({id, label}) =>
-                        <button key={id} className="btn btn-primary w-full" onClick={() => signIn(id)}
+                        <button key={id} className="btn btn-primary auth-card__provider" onClick={() => signIn(id)}
                                 disabled={pending !== null}>
                             {pending === id ? <span className="loading loading-spinner loading-sm"/> : label}
                         </button>

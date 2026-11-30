@@ -1,5 +1,6 @@
 'use client'
 
+import '@/styles/user.scss';
 import {useAuthManager} from "@/app/(context)/authContext";
 
 // Bare-bones profile: what the signed-in session already knows, no extra request
@@ -13,23 +14,23 @@ export default function ProfilePage() {
     const since = user.createdAt ? new Date(user.createdAt).toLocaleDateString() : ``;
 
     return (
-        <div className="w-full max-w-xl mx-auto p-2">
-            <section className="panel">
+        <div className="account-page" data-page="profile">
+            <section className="panel profile">
                 <header className="panel__bar">
                     <div className="panel__title">
                         <span className="panel__name">Profile</span>
                     </div>
                 </header>
                 <div className="panel__body">
-                    <div className="flex items-center gap-3">
+                    <div className="profile__identity">
                         {avatar
-                            ? <img className="w-16 h-16 rounded-full object-cover" src={avatar} alt=""
+                            ? <img className="profile__avatar" src={avatar} alt=""
                                    referrerPolicy="no-referrer"/>
-                            : <div className="w-16 h-16 rounded-full bg-primary text-primary-content flex items-center justify-center text-2xl font-bold">
+                            : <div className="profile__avatar profile__avatar--fallback">
                                 {name.charAt(0).toUpperCase()}
                             </div>}
-                        <div className="min-w-0">
-                            <div className="text-lg font-semibold truncate">{name}</div>
+                        <div className="profile__text">
+                            <div className="profile__name">{name}</div>
                             {since && <div className="panel__hint">Member since {since}</div>}
                         </div>
                     </div>

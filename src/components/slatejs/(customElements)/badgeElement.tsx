@@ -19,9 +19,11 @@ type BadgeElementProps = {
 export default function BadgeElement({attributes, children, element}: BadgeElementProps) {
     const selected = useSelected();
     const className = BADGE_CLASSES[element.featureType ?? ``] ?? `slate-badge`;
+    // The badge the cursor is on (arrowing onto it): its own block's variant
+    const selectedClass = element.featureType === `mention` ? `mention--selected` : `slate-badge--selected`;
 
     return (
-        <span {...attributes} contentEditable={false} className={selected ? `${className} is-selected` : className}>
+        <span {...attributes} contentEditable={false} className={selected ? `${className} ${selectedClass}` : className}>
             <InlineChromiumBugfix/>
             {children}
             <InlineChromiumBugfix/>
