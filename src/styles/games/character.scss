@@ -1,32 +1,36 @@
-// Character creator: a .panel (globals.scss) shown as a popup over the Canon chat on the play page.
-// It lays out by its own width (container queries), since the popup is about a third of the screen.
+// Character creator and read-only sheet (fableUpdates2 tasks 41 and 53): shown in the app's popup
+// (popupModalContext.tsx) on the play page. They lay out by their own width (container queries).
 
-// Popup position: covers the Canon chat (first of three equal columns in .chat-row, whose padding and gap are 0.5rem)
-.character-popup {
-  position: absolute;
-  top: 0.5rem;
-  bottom: 0.5rem;
-  left: 0.5rem;
-  z-index: 30;
+// The popup holding one of them: wider than its usual 32rem, in the panels' colours (the summary strip and the fields
+// are drawn for them), and a column whose body scrolls, so the popup's title, the line under it, the summary strip
+// and the creator's buttons stay in view
+.popup-modal:has(> .character-form) {
+  @apply bg-neutral text-neutral-content;
   display: flex;
-  width: calc(100% - 1rem); // narrow screens: the whole chat row
+  flex-direction: column;
+  max-width: 48rem;
+  padding: 1rem 0 0;
+  overflow: hidden;
 
-  @media (min-width: 768px) {
-    width: calc((100% - 2rem) / 3); // one chat column: (row - padding - two gaps) / 3
-    min-width: 24rem;
-  }
-
-  > .character-form {
-    flex: 1;
-    min-width: 0;
-    box-shadow: 0 20px 40px -10px color-mix(in srgb, var(--pu-shadow) 60%, transparent);
-    border: 1px solid oklch(var(--p) / 0.35);
+  > .popup-modal__title {
+    flex-shrink: 0;
+    padding: 0 3rem 0 1rem; // clear of the ✕
   }
 }
 
 .character-form {
   container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
   min-height: 0;
+
+  // The line under the popup's title, with .panel__desc: "<game> · <system>", or "<player> · <system>"
+  &__desc {
+    flex-shrink: 0;
+    padding: 0 1rem 0.5rem;
+    border-bottom: 1px solid oklch(var(--nc) / 0.1);
+  }
 
   &__body {
     gap: 1.25rem;

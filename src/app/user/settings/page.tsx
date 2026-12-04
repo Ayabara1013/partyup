@@ -1,7 +1,8 @@
 'use client';
 
 import '@/styles/user.scss';
-import {Fragment, useEffect, useState} from "react";
+import {Fragment, useEffect, useId, useState} from "react";
+import dynamic from "next/dynamic";
 import toast from "react-hot-toast";
 import ChatColourPicker from "@/components/ui/chatColourPicker";
 import {useAuthManager} from "@/app/(context)/authContext";
@@ -10,70 +11,97 @@ import {SUBTLE_BUTTON} from "@/components/ui/buttonClasses";
 import {THEME_MAX_LENGTH, themeProblems} from "@/lib/util/themeCss";
 import {THEME_EXAMPLES, THEME_REFERENCE} from "@/lib/assets/themeReference";
 
-// Settings: the lobby's chat colour (fableUpdates2 task 22): it tints the user's messages in every game, for everyone. A
-// new character gives the class's colour only while the user has none, so a colour chosen here stays until it is
-// changed. Several people may have the same colour. Then the user's own theme (task 27), on their own screen only.
+// The page's tabs (fableUpdates2 task 64)
+type SettingsTab = `lobby` | `theme`;
+const SETTINGS_TABS: { id: SettingsTab, label: string }[] = [
+    {id: `lobby`, label: `Lobby`},
+    {id: `theme`, label: `Theme`},
+];
+
+// Settings: one panel with two tabs in its bar (fableUpdates2 task 64), as GM Tools' (task 45). Lobby: the lobby's chat
+// colour (task 22): it tints the user's messages in every game, for everyone. A new character gives the class's colour
+// only while the user has none, so a colour chosen here stays until it is changed. Several people may have the same
+// colour. Theme: the user's own theme (task 27), on their own screen only.
+// The tab not shown stays mounted, hidden, so a half-written theme, a running preview and an opened play page preview
+// are kept. Lobby shows first, or Theme when the page was loaded with ?theme=off (the address for fixing a theme):
+// `off` is false while the page hydrates and true right after (userTheme.tsx), so no effect is needed, and a click
+// always wins.
 export default function SettingsPage() {
+    const {off} = useUserTheme();
+    const [chosen, setChosen] = useState<SettingsTab | null>(null);
+    const tab = chosen ?? (off ? `theme` : `lobby`);
+    const tabsId = useId();
+
     return (
         <div className="account-page" data-page="settings">
             <section className="panel">
                 <header className="panel__bar">
                     <div className="panel__title">
                         <span className="panel__name">Settings</span>
-                        <span className="panel__desc">Lobby</span>
+                    </div>
+                    <div className="settings-tabs" role="tablist" aria-label="Settings">
+                        {SETTINGS_TABS.map((t) =>
+                            <button key={t.id} type="button" role="tab" id={`${tabsId}-${t.id}-tab`}
+                                    aria-selected={tab === t.id} aria-controls={`${tabsId}-${t.id}`}
+                                    className={`settings-tabs__tab ${tab === t.id ? `settings-tabs__tab--active` : ``}`}
+                                    onClick={() => setChosen(t.id)}>
+                                {t.label}
+                            </button>)}
                     </div>
                 </header>
                 <div className="panel__body">
-                    <div className="field">
-                        <span className="field__label">Your colour</span>
-                        <p className="panel__hint">
-                            Tints your messages in every game, for everyone. A new character gives you its class&apos;s
-                            colour while you have none.
-                        </p>
-                        <ChatColourPicker/>
+                    <div className="settings-tab" role="tabpanel" id={`${tabsId}-lobby`}
+                         aria-labelledby={`${tabsId}-lobby-tab`} hidden={tab !== `lobby`}>
+                        <div className="field">
+                            <span className="field__label">Your colour</span>
+                            <p className="panel__hint">
+                                Tints your messages in every game, for everyone. A new character gives you its
+                                class&apos;s colour while you have none.
+                            </p>
+                            <ChatColourPicker/>
+                        </div>
+                    </div>
+                    <div className="settings-tab theme-panel" role="tabpanel" id={`${tabsId}-theme`}
+                         aria-labelledby={`${tabsId}-theme-tab`} hidden={tab !== `theme`}>
+                        <ThemeTab/>
                     </div>
                 </div>
             </section>
-            <ThemePanel/>
         </div>
     );
 }
 
-// The user's own CSS (fableUpdates2 task 27): written here, checked (themeCss.ts), previewed, saved with the account and
-// applied on every page by UserThemeProvider. The reference lists what it can target (design/css-classes.md).
-function ThemePanel() {
+// The Theme tab's content: the user's own CSS (fableUpdates2 task 27), written here, checked (themeCss.ts), previewed,
+// saved with the account and applied on every page by UserThemeProvider. The reference lists what it can target
+// (design/css-classes.md).
+function ThemeTab() {
     const {user, userLoading} = useAuthManager();
     const theme = useUserTheme();
 
     return (
-        <section className="panel theme-panel">
-            <header className="panel__bar">
-                <div className="panel__title">
-                    <span className="panel__name">Theme</span>
-                    <span className="panel__desc">Your own CSS</span>
-                </div>
-            </header>
-            <div className="panel__body">
-                <p className="panel__hint theme-panel__note">
-                    Only you see your theme, on every page. It can&apos;t load anything from another site. If it hides
-                    something you need, add <code>?theme=off</code> to any address (for
-                    example <code>/user/settings?theme=off</code>) to see that page without it.
-                </p>
-                {theme.off &&
-                  <p className="theme-panel__notice">
-                      Your theme is off on this page (<code>?theme=off</code>). Preview still works; reload without
-                      it to see the saved theme again.
-                  </p>}
-                {!user
-                    ? userLoading
-                        ? <div className="panel__loading"><span className="loading loading-spinner loading-sm"/></div>
-                        : <p className="panel__hint">Sign in to set a theme.</p>
-                    : theme.saved === undefined
-                        ? <div className="panel__loading"><span className="loading loading-spinner loading-sm"/></div>
-                        : <ThemeEditor key={user.id} saved={theme.saved} theme={theme}/>}
-                <ThemeReference/>
-            </div>
-        </section>
+        <>
+            <p className="panel__hint theme-panel__note">
+                Only you see your theme, on every page. It can&apos;t load anything from another site. If it hides
+                something you need, add <code>?theme=off</code> to any address (for
+                example <code>/user/settings?theme=off</code>) to see that page without it.
+            </p>
+            {theme.off &&
+              <p className="theme-panel__notice">
+                  Your theme is off on this page (<code>?theme=off</code>). Preview still works; reload without
+                  it to see the saved theme again.
+              </p>}
+            {!user
+                ? userLoading
+                    ? <div className="panel__loading"><span className="loading loading-spinner loading-sm"/></div>
+                    : <p className="panel__hint">Sign in to set a theme.</p>
+                : theme.saved === undefined
+                    ? <div className="panel__loading"><span className="loading loading-spinner loading-sm"/></div>
+                    : <>
+                        <ThemeEditor key={user.id} saved={theme.saved} theme={theme}/>
+                        <PlayPreviewSection/>
+                    </>}
+            <ThemeReference/>
+        </>
     );
 }
 
@@ -143,6 +171,33 @@ function ThemeEditor({saved, theme}: { saved: string, theme: UserTheme }) {
                 </button>
             </div>
         </>
+    );
+}
+
+// The play page sample (fableUpdates2 task 63) and the play page's stylesheets it brings: loaded the first time the
+// section opens, never on the server. If its code can't be fetched (offline, or a new version deployed since the page
+// opened), a line takes its place instead of the error screen.
+const ThemePlayPreview = dynamic(() => import(`@/app/user/settings/_components/themePlayPreview`)
+    .catch(() => PlayPreviewFailed), {
+    ssr: false,
+    loading: () => <div className="panel__loading"><span className="loading loading-spinner loading-sm"/></div>,
+});
+
+function PlayPreviewFailed() {
+    return <p className="panel__hint">The preview couldn&apos;t load. Reload the page to try again.</p>;
+}
+
+// "Play page preview": folded until opened, then kept (closing it only hides it). A theme's play page rules show on it,
+// the saved theme's and the editor's after Preview.
+function PlayPreviewSection() {
+    const [opened, setOpened] = useState(false);
+    return (
+        <details className="theme-panel__ref-group" onToggle={(e) => {
+            if (e.currentTarget.open) setOpened(true);
+        }}>
+            <summary>Play page preview</summary>
+            {opened && <ThemePlayPreview/>}
+        </details>
     );
 }
 

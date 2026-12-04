@@ -14,7 +14,7 @@ const NAV_LINKS = [
 
 const BRAND = `PartyUp`;
 // A game's own pages show its name in the tab (the bar always reads "PartyUp", fableUpdates2 task 42)
-const GAME_PAGE_RE = /^\/games\/(?:play|edit)\/([^/]+)/;
+const GAME_PAGE_RE = /^\/(?:play|games\/edit)\/([^/]+)/;
 
 type NamedGame = { id: string, name?: string };
 

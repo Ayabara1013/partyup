@@ -19,6 +19,9 @@
 // Keep highest / lowest (fableUpdates2 task 30): the kept dice, then the dropped ones in brackets
 //   /roll 2d20kh1 + [stealth]
 //   2d20kh1 -> 17 (dropped 5) + 3 (Stealth) = 20
+//
+// A result the GM rerolled (reroll_roll in the database, fableUpdates2 task 56; log.rerolled) shows its new dice, and
+// its totals line ends in " (rerolled)": Untyped: 17 (rerolled). The rolls before (log.rerolls) aren't shown.
 
 import {capitalize} from "@/lib/util/strings";
 
@@ -130,10 +133,11 @@ export function summarizeDiceLog(log: any): DiceLogSummary | null {
         const modifiers: Modifier[] = Array.isArray(log.modifiers) ? log.modifiers : [];
         // A roll the GM made for the player (fableUpdates2 task 31, the edge function's log.forced)
         const forced = log.forced ? [FORCED_LINE] : [];
+        const totals = formatTotals(log.totalsByType ?? {});
         return {
             lines: [...forced, ...groups.map(formatGroup), ...modifiers.map(formatModifier),
                 ...adjustments.map((a) => formatAdjustment(a, groups))],
-            totals: formatTotals(log.totalsByType ?? {}),
+            totals: totals && log.rerolled === true ? `${totals} (rerolled)` : totals,
             error: null
         };
     }

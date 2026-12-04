@@ -4,7 +4,7 @@ import '@/styles/games/games.scss'
 import Link from "next/link";
 import {dirHref} from "@/lib/routing/directoy";
 import {useAuthManager} from "@/app/(context)/authContext";
-import MyGamesList from "@/app/games/your-games/(components)/gameList";
+import MyGamesList from "@/app/games/your-games/_components/gameList";
 import {SUBTLE_BUTTON} from "@/components/ui/buttonClasses";
 
 export default function Page() {

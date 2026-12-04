@@ -7,7 +7,7 @@ import {type LiveHandle, openLive} from "@/lib/supabase/util/liveChannel";
 
 // The message columns the chat reads (useGameMessages trims realtime rows to the same fields)
 const MESSAGE_COLUMNS = `id, created_at, updated_at, edited_at, player_id, channel, message_text, log, system,
-    deleted, is_pinned, reply_to, locked, tags, prompt_tag_id, visible_to`;
+    deleted, is_pinned, reply_to, locked, tags, prompt_tag_id, visible_to, reactions`;
 
 // Pages are read until one comes back empty, so a lower "Max rows" setting (1000 on 2026-11-12) still works
 const MESSAGE_PAGE_SIZE = 1000;
@@ -133,6 +133,18 @@ const supabaseInGame = {
             if (error) toast.error(`Could not save the story tags.`);
             return !error;
         },
+        // Adds your reaction with this emoji, or takes it back (fableUpdates2 task 60): the database function checks
+        // that you can read the message and the emoji's limits. Returns the message's reactions after the change (the
+        // chips show them until the row comes back on the chat's channel, reactionChips.tsx), or null on a refusal
+        // (its sentence in a toast).
+        reaction: async (messageId: string, emoji: string): Promise<unknown[] | null> => {
+            const {data, error} = await supabase.rpc(`toggle_reaction`, {p_message_id: messageId, p_emoji: emoji});
+            if (error) {
+                toast.error(error.message);
+                return null;
+            }
+            return Array.isArray(data) ? data : [];
+        },
     },
     edit: {
         message: {
@@ -209,6 +221,12 @@ const supabaseInGame = {
             },
             reset: async (messageId: string) => {
                 const {error} = await supabase.rpc(`reset_roll`, {p_message_id: messageId});
+                if (error) toast.error(error.message);
+                return !error;
+            },
+            // Rolls the result's dice again (fableUpdates2 task 56); the GM's circumstances stay
+            reroll: async (messageId: string) => {
+                const {error} = await supabase.rpc(`reroll_roll`, {p_message_id: messageId});
                 if (error) toast.error(error.message);
                 return !error;
             },

@@ -107,6 +107,50 @@ export function storyNames(messages: Iterable<CachedMessage>, current?: StoryTag
     return {top: [...top], chapter: [...chapter]};
 }
 
+// One entry of the story tag view (fableUpdates2 task 59): what the dropdown shows, and which messages it takes in. With
+// "Act > Chapter" an act's (or book's) entry has `top` and takes in all its chapters; any other entry takes in the
+// messages the way shows the same label for. key: the entry's identity, with the way in it (an act's entry and a
+// chapter-only one can share a label; after the GM changes the way, no old key is listed, so a view in use ends).
+export type StoryView = { key: string, label: string, top?: string };
+
+// The view's entries (task 59): from these messages (oldest first; deleted ones left out), then the current names, in
+// order of first use. "Act > Chapter": each act, then its chapters under it; a chapter with no act on its own. None
+// while the way is off (the chats then show no tags). A dice result whose /roll is here goes with the roll, as the chats
+// draw it inside the roll's row (task 43, attachedResults.ts): only the roll's tags count.
+export function storyViews(messages: readonly CachedMessage[], story: StoryTags): StoryView[] {
+    const {scheme} = story;
+    if (scheme === `none`) return [];
+    const nested = scheme === `top_chapter`;
+    // Each group: an act's entry (nested only), then its act-and-chapter entries; otherwise a single entry
+    const groups = new Map<string, StoryView[]>();
+    const seen = new Set<string>();
+    const add = (tags: unknown) => {
+        const label = storyLabel(tags, scheme);
+        if (!label) return;
+        const top = nested ? messageStory(tags).top : null;
+        const groupKey = top !== null ? `${scheme}|${TOP}${top}` : `${scheme}|label:${label}`;
+        let group = groups.get(groupKey);
+        if (!group) groups.set(groupKey, group = top !== null ? [{key: groupKey, label: top, top}] : []);
+        const key = `${scheme}|label:${label}`;
+        // A message with an act and no chapter is the act's entry itself
+        if (seen.has(key) || (top !== null && label === top)) return;
+        seen.add(key);
+        group.push({key, label});
+    };
+    const rolls = new Set(messages.filter((m) => !m.system && !m.deleted).map((m) => m.id));
+    for (const m of messages) {
+        if (m.deleted || (m.system && m.replyTo && rolls.has(m.replyTo))) continue;
+        if (Array.isArray(m.tags) && m.tags.length > 0) add(m.tags);
+    }
+    add(withStory([], {top: story.current?.top, chapter: story.current?.chapter}));
+    return [...groups.values()].flat();
+}
+
+// Whether a message with these tags is in the view (task 59)
+export function inView(tags: unknown, scheme: StoryScheme, view: StoryView): boolean {
+    return view.top !== undefined ? messageStory(tags).top === view.top : storyLabel(tags, scheme) === view.label;
+}
+
 // Pinned messages in groups by what the way shows for them: groups in story order (by each group's earliest message),
 // the untagged last; inside a group the given order is kept
 export function groupPinned<T extends CachedMessage>(pinned: T[], scheme: StoryScheme): PinnedGroup<T>[] {

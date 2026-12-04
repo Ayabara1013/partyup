@@ -64,6 +64,34 @@ const editorTools = {
             const {start, end} = wordAt(focused.text, focused.offset);
             return focused.text.slice(start, end);
         },
+
+        // The message from its start to the cursor, badges as their value (mentions -> <@userId>), as
+        // getEditorStringValue gives the whole text: which part of a GM's "/prompt" line the cursor is in (fableUpdates2
+        // task 58; a mention's "@Tony Pham" would read as two words). Null when the message has more than one line (a
+        // prompt is one line) or text is selected.
+        lineBeforeCursor: (editor: Editor): string | null => {
+            const {selection} = editor;
+            if (!selection || !Range.isCollapsed(selection) || editor.children.length !== 1) return null;
+
+            const {path, offset} = selection.focus;
+            let out = ``;
+            let found = false;
+            const walk = (node: Node, at: Path) => {
+                if (found) return;
+                if (Text.isText(node)) {
+                    found = Path.equals(at, path);
+                    out += found ? node.text.slice(0, offset) : node.text;
+                } else if (isBadgeElement(node)) {
+                    // The cursor is kept out of badges (editorFix.keyUp); one inside stops the line before it
+                    if (Path.isAncestor(at, path)) found = true;
+                    else out += node.value;
+                } else if (SlateElement.isElement(node)) {
+                    node.children.forEach((child, i) => walk(child, [...at, i]));
+                }
+            };
+            walk(editor.children[0], [0]);
+            return found ? out : null;
+        },
     },
 
     // Backspace right after a badge (e.g. a mention pill) removes the whole badge

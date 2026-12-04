@@ -256,6 +256,9 @@ export type TagSet = {
     homebrew: KeyedTag[];
     pack: KeyedTag[];
     byId: Map<string, RollTag>;
+    // The tree's damage types, for the /roll suggestions (fableUpdates2 task 61): every node under Damage that isn't
+    // retired, as its label in lower case, each once. They have nothing to roll, so they aren't in pack or homebrew.
+    damageTypes: string[];
 };
 
 // A typed tag as a path: lower case, "." accepted as a separator, shown with ">"
@@ -271,10 +274,22 @@ export function codeTags(system: string | undefined): TagSet {
     let tags = codeCache.get(system ?? ``);
     if (!tags) {
         const groups = codeGroups(system);
-        tags = {system, groups, homebrew: [], pack: groups.flatMap((g) => g.tags).map(keyed), byId: new Map()};
+        tags = {system, groups, homebrew: [], pack: groups.flatMap((g) => g.tags).map(keyed), byId: new Map(), damageTypes: []};
         codeCache.set(system ?? ``, tags);
     }
     return tags;
+}
+
+// The damage types under the tree's Damage (task 61): the core's and a pack's in their order, then the GM's own by
+// label; labels in lower case, each once. A node with something to roll (a roll name, a formula) is a roll filed
+// there, not a type.
+function treeDamageTypes(nodes: TagNode[]): string[] {
+    const under = nodes.filter((n) => n.path.startsWith(`damage>`) && !n.deprecated && n.roll === null && n.formula === null);
+    const ordered = [
+        ...under.filter((n) => n.layer !== `homebrew`).sort((a, b) => a.order - b.order),
+        ...under.filter((n) => n.layer === `homebrew`).sort((a, b) => a.label.localeCompare(b.label)),
+    ];
+    return [...new Set(ordered.map((n) => n.label.trim().toLowerCase()).filter(Boolean))];
 }
 
 // The game's tree. GM Tools gets a group per pack top node with something to roll under it, in the pack's order
@@ -323,6 +338,7 @@ export function treeTags(system: string | undefined, nodes: TagNode[]): TagSet {
         pack: pack.map((n) => keyed(tagOf(n))),
         // Only nodes with something to roll: an id can't turn a prompt into a roll the dice roller can't read
         byId: new Map(nodes.filter(rolled).map((n) => [n.id, tagOf(n)])),
+        damageTypes: treeDamageTypes(nodes),
     };
 }
 
@@ -491,8 +507,9 @@ const PROF_ARG_RE = /^prof=([a-z]+)$/i;
 // "con" and "constitution" -> "con"
 const ABILITY_WORDS = new Map(ABILITIES.flatMap((a): [string, string][] =>
     [[a.short.toLowerCase(), a.short.toLowerCase()], [a.label.toLowerCase(), a.short.toLowerCase()]]));
-// The proficiency words a sheet uses (characterSheet.ts), as the roll's [skill:proficiency] reads them
-const PROF_WORDS: Record<string, string[]> = {
+// The proficiency words a sheet uses (characterSheet.ts), as the roll's [skill:proficiency] reads them; also the
+// prof= values the chat box suggests (promptSuggestions.ts, fableUpdates2 task 58)
+export const PROF_WORDS: Record<string, string[]> = {
     dnd5e: [`none`, `half`, `proficient`, `expertise`],
     pf2e: [`untrained`, `trained`, `expert`, `master`, `legendary`],
 };
@@ -554,6 +571,10 @@ function diceWithEdge(dice: string, edge: Edge): string | null {
     const at = d20s[0].index ?? 0;
     return dice.slice(0, at) + edgeD20(edge) + dice.slice(at + term.length);
 }
+
+// Whether dice take adv / dis (one single d20): which extras the chat box suggests (promptSuggestions.ts,
+// fableUpdates2 task 58)
+export const takesEdge = (dice: string) => diceWithEdge(dice, 1) !== null;
 
 // ---------- An attack with a weapon from the sheet (fableUpdates2 task 37) ----------
 

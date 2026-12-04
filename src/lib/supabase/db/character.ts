@@ -51,9 +51,17 @@ function weaponNames(c: WeaponLists | null | undefined): string[] {
 export const DND5E_DEATH_FAILURES = 3;
 export const PF2E_DEAD_AT_DYING = 4;
 
+// What the GM can let a player do (fableUpdates2 task 55): delete, pin, and add or remove Canon on any message but the
+// GM's own, and move the talking stick. "Admin" in GM Tools gives or takes all four; the database keeps only the list.
+export const PLAYER_PERMISSIONS = [`delete`, `pin`, `canon`, `talking_stick`] as const;
+export type PlayerPermission = typeof PLAYER_PERMISSIONS[number];
+const isPlayerPermission = (value: unknown): value is PlayerPermission =>
+    (PLAYER_PERMISSIONS as readonly unknown[]).includes(value);
+
 export type RosterEntry = {
     userId: string;
     canCreateCharacter: boolean;
+    permissions: PlayerPermission[];    // what the GM let this player do (task 55); empty for most
     character: CharacterSummary | null; // the player's living character
 };
 
@@ -90,7 +98,7 @@ const supabaseCharacter = {
         // Every player's seat in the game: their living character and whether they may create one
         roster: async (gameId: string): Promise<RosterEntry[]> => {
             const {data, error} = await supabase.from(`game_player`)
-                .select(`user_id, can_create_character, character:character_id (
+                .select(`user_id, can_create_character, permissions, character:character_id (
                     id, name, system,
                     race:data->>race, ancestry:data->>ancestry, heritage:data->>heritage,
                     level:data->level, classes:data->classes, pfClass:data->class->>name,
@@ -105,6 +113,7 @@ const supabaseCharacter = {
             return (data ?? []).map((row: any) => ({
                 userId: row.user_id,
                 canCreateCharacter: row.can_create_character,
+                permissions: Array.isArray(row.permissions) ? row.permissions.filter(isPlayerPermission) : [],
                 character: row.character ? summarizeCharacter(row.character) : null,
             }));
         },
@@ -192,6 +201,19 @@ const supabaseCharacter = {
             if (error) {
                 console.error(error);
                 toast.error(error.message || `Could not update the player.`);
+                return false;
+            }
+            return true;
+        },
+
+        // GM only: what a player may do (fableUpdates2 task 55); the database removes repeats and sorts the list
+        playerPermissions: async (gameId: string, userId: string, permissions: PlayerPermission[]) => {
+            const {error} = await supabase.rpc(`set_player_permissions`, {
+                p_game_id: gameId, p_user_id: userId, p_permissions: permissions,
+            });
+            if (error) {
+                console.error(error);
+                toast.error(error.message || `Could not update the player's permissions.`);
                 return false;
             }
             return true;

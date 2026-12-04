@@ -8,7 +8,7 @@ export const dirHref = {
         // site), else the page's own address (call it in the browser only)
         inviteLink: (inviteCode: string) =>
             `${process.env.NEXT_PUBLIC_SITE_URL ?? window.location.origin}/games/invite/${inviteCode}`,
-        play: (gameId: string) => `/games/play/${gameId}`,
+        play: (gameId: string) => `/play/${gameId}`,
         edit: (gameId: string) => `/games/edit/${gameId}`,
     },
     user: {

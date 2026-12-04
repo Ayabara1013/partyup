@@ -71,7 +71,8 @@ function normalizeMessage(m: any): CachedMessage {
 // The fields the chat keeps (the same columns as MESSAGE_COLUMNS in inGame.ts). Messages are kept with only
 // these, in memory (useGameMessages) and in the saved copy.
 const SAVED_MESSAGE_FIELDS = [`id`, `channel`, `createdAt`, `updatedAt`, `editedAt`, `playerId`, `system`,
-    `messageText`, `log`, `deleted`, `isPinned`, `replyTo`, `locked`, `tags`, `promptTagId`, `visibleTo`] as const;
+    `messageText`, `log`, `deleted`, `isPinned`, `replyTo`, `locked`, `tags`, `promptTagId`, `visibleTo`,
+    `reactions`] as const; // reactions: fableUpdates2 task 60 (a copy saved before reads as none)
 
 export function slimMessage(message: CachedMessage): CachedMessage {
     const saved: Record<string, unknown> = {};

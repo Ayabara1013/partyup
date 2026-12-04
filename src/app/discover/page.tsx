@@ -5,8 +5,8 @@ import {useEffect, useRef, useState} from "react";
 import toast from "react-hot-toast";
 import {useAuthManager} from "@/app/(context)/authContext";
 import {supabaseGame} from "@/lib/supabase/db/game";
-import DiscoverGameCard from "@/app/discover/(components)/discoverGameCard";
-import DiscoverFilters, {DEFAULT_FILTERS, DiscoverFilterState} from "@/app/discover/(components)/discoverFilters";
+import DiscoverGameCard from "@/app/discover/_components/discoverGameCard";
+import DiscoverFilters, {DEFAULT_FILTERS, DiscoverFilterState} from "@/app/discover/_components/discoverFilters";
 
 // Games per page; "Show more" loads the next page
 const PAGE_SIZE = 24;

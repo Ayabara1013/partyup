@@ -1,16 +1,14 @@
-// Discover page: filters panel beside the results panel (both .panel from globals.scss).
+// Discover page: the filter bar above the results panel (both .panel from globals.scss).
 
 .discover {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  // The filter bar, then the results filling the rest, at every width (fableUpdates2 task 62)
+  grid-template-rows: auto minmax(0, 1fr);
   gap: 0.5rem;
   height: 100%;
   min-height: 0;
   padding: 0.5rem;
-
-  @media (min-width: 1024px) {
-    grid-template-columns: 18rem minmax(0, 1fr);
-  }
 
   &__filters,
   &__results {
@@ -37,8 +35,86 @@
   }
 }
 
+// The filter bar (discoverFilters.tsx, fableUpdates2 task 62): the search, the sort and the Filters button in one row,
+// the button at the right end; under 640 px two rows, the search on the first. Not a .panel__body: that scrolls, and
+// would cut off the popover.
 .discover-filters {
-  gap: 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem;
+
+  &__search {
+    flex: 1 1 14rem;
+    width: auto; // .field__input is 100% wide
+    max-width: 32rem;
+    min-width: 0;
+
+    @media (max-width: 639px) {
+      flex-basis: 100%;
+      max-width: none;
+    }
+  }
+
+  &__sort {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+
+    .field__input {
+      width: auto;
+    }
+  }
+
+  // As .field__label, beside the select instead of above it
+  &__sort-label {
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    opacity: 0.7;
+  }
+
+  // The button and its popover: the popover lines up with the button's right edge
+  &__menu {
+    position: relative;
+    margin-left: auto;
+  }
+
+  &__button {
+    gap: 0.375rem;
+  }
+
+  // How many of the popover's settings differ from the defaults
+  &__count {
+    font-variant-numeric: tabular-nums;
+  }
+
+  // Floats over the results (the panel doesn't clip it); about 20rem wide, narrower on a small phone
+  &__popover {
+    position: absolute;
+    top: calc(100% + 0.25rem);
+    right: 0;
+    z-index: 40;
+    width: min(20rem, calc(100vw - 2rem));
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 0.625rem 1rem 1rem;
+
+    .field {
+      gap: 0.25rem;
+    }
+  }
+
+  // "Filters" and Reset
+  &__popover-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
 
   &__check {
     display: flex;

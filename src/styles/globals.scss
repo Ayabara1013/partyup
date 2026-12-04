@@ -125,7 +125,7 @@ body {
         @extend .thin-scrollbar;
     }
 
-    // A wrapping row of cards in a panel body (the play page's Dev. Misc, with .panel__body); after __body, so its
+    // A wrapping row of cards in a panel body (the play page's Chat Tools, with .panel__body); after __body, so its
     // direction wins
     &__actions {
         flex-direction: row;
@@ -639,6 +639,44 @@ body {
         flex-direction: column;
         gap: 0.5rem;
         width: 13rem;
+    }
+}
+
+// The message menu's "React" step (reactionMenu.tsx, fableUpdates2 task 60): the emoji picker as it draws itself, not
+// as a menu entry (it wraps, normal weight), and without the menu's button hover (input-primary above), which would
+// outline its emojis and tabs. Dimmed while a pick saves; a spinner while the picker first loads.
+.context-menu > .context-menu__picker {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 3rem;
+    padding: 0.125rem 0;
+    font-size: 0.875rem;
+    font-weight: 400;
+    white-space: normal;
+
+    & button:hover {
+        border-color: transparent;
+    }
+}
+
+.context-menu > .context-menu__picker--saving {
+    opacity: 0.6;
+    pointer-events: none;
+}
+
+.context-menu__picker-loading {
+    margin: 0.5rem auto;
+}
+
+// GM Tools' "Permissions" step (permissionsMenu.tsx, fableUpdates2 task 55): the permission's name left, a switch right
+// that only shows whether it is on (the whole entry is the click)
+.context-menu > .context-menu__switch {
+    justify-content: space-between;
+    gap: 1.5rem;
+
+    .toggle {
+        pointer-events: none;
     }
 }
 

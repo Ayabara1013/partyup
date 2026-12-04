@@ -7,7 +7,7 @@ import Link from "next/link";
 import {useAuthManager} from "@/app/(context)/authContext";
 import {dirHref} from "@/lib/routing/directoy";
 import {supabaseGame} from "@/lib/supabase/db/game";
-import DiscoverGameCard from "@/app/discover/(components)/discoverGameCard";
+import DiscoverGameCard from "@/app/discover/_components/discoverGameCard";
 import {SUBTLE_BUTTON} from "@/components/ui/buttonClasses";
 
 type PageProps = {
