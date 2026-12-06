@@ -1,5 +1,7 @@
-// Dice results drawn inside their roll's row (fableUpdates2 task 43). Only the command_roll edge function writes system
-// rows, each replying to its /roll message, so a result is a system row with replyTo. Pure, so a scratch test can run it.
+// Dice results drawn inside their roll's row (fableUpdates2 task 43). The command_roll edge function writes a result
+// as a system row replying to its /roll message, so a result is a system row with replyTo pointing at a non-system
+// row. The GM's "Apply" notes (apply_to_character, fableUpdates2 task 84) are system rows too, but reply to a result,
+// so they stay rows of their own. Pure, so a scratch test can run it.
 
 type ChatRow = { id: string, system?: unknown, replyTo?: string | null };
 

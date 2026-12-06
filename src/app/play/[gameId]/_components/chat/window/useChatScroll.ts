@@ -192,6 +192,27 @@ export function useChatScroll(
             scrollToEnd(windowEnd.current);
         }
     }, [lastRowId, lastChipCount]);
+    // A picture that loads after the scroll to the end (a message's pictures, fableUpdates2 task 67) adds its height
+    // then: scroll on while following new messages. `load` doesn't bubble, so it's caught on its way down to the
+    // picture; loads in the same frame scroll once. Not a picture in a reply's hover box, which loads only while hovered.
+    useEffect(() => {
+        const area = messageAreaRef.current;
+        if (!area) return;
+        let frame = 0;
+        const onLoad = (event: Event) => {
+            if (!(event.target instanceof HTMLImageElement) || event.target.closest(`.reply__popup`)) return;
+            if (!followNew.current || frame) return;
+            frame = requestAnimationFrame(() => {
+                frame = 0;
+                if (followNew.current) scrollToEnd(windowEnd.current);
+            });
+        };
+        area.addEventListener(`load`, onLoad, true);
+        return () => {
+            area.removeEventListener(`load`, onLoad, true);
+            cancelAnimationFrame(frame);
+        };
+    }, []);
 
     return {messageAreaRef, windowEnd, start, awayFrom, newCount, newLineIndex, onScroll, toLatest, jumpToMessage};
 }

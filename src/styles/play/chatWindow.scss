@@ -79,7 +79,9 @@
   }
 }
 
-// Story tags (fableUpdates2 task 19): where the act or book and chapter change, as "Book 1 > Chapter 2"
+// The chat's dividers, a line each side of the words: a date where the viewer's day changes (fableUpdates2 task 86),
+// and a story tag (task 19, below)
+.chat-window__date,
 .chat-window__story {
   display: flex;
   align-items: center;
@@ -100,6 +102,20 @@
   }
 }
 
+// Story tags (fableUpdates2 task 19): where the act or book and chapter change, as "Book 1 > Chapter 2"; twice the
+// date's size (task 86): the words, the lines and the spacing
+.chat-window__story {
+  gap: 1rem;
+  margin-top: 1.5rem;
+  font-size: 1.5rem;
+
+  &::before,
+  &::after {
+    min-width: 2rem;
+    height: 2px;
+  }
+}
+
 .chat-window__composer {
   flex-shrink: 0;
   padding: 0 0.75rem 0.75rem;
@@ -114,7 +130,7 @@
   opacity: 0.7;
 }
 
-// Message composer: popups stacked above a rounded field holding the Slate editor
+// Message composer: popups stacked above a rounded field holding the Slate editor and the emoji button (task 65)
 .chat-composer {
   position: relative;
 
@@ -125,6 +141,8 @@
 }
 
 .chat-composer__field {
+  display: flex;
+  align-items: flex-start;
   max-height: 10rem;
   overflow-y: auto;
   border-radius: 0.5rem;
@@ -140,10 +158,91 @@
 }
 
 .chat-composer__editor {
+  flex: 1 1 auto;
+  min-width: 0;
   min-height: 2.75rem;
   padding: 0.625rem 0.875rem;
   outline: none;
   line-height: 1.5;
+}
+
+// The emoji button (fableUpdates2 task 65) at the field's right end, level with the first line; sticky, so it stays in
+// view while a long message scrolls the field. The primary colour on hover and while the picker is open.
+.chat-composer__emoji {
+  position: sticky;
+  top: 0;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0.375rem 0.375rem 0 0;
+  padding: 0.25rem;
+  border-radius: 0.375rem;
+  color: oklch(var(--bc) / 0.6);
+  transition: color 0.15s, background-color 0.15s;
+
+  &:hover,
+  &--open {
+    color: oklch(var(--p));
+  }
+
+  &:hover {
+    background-color: oklch(var(--bc) / 0.08);
+  }
+
+  &:focus-visible {
+    outline: 2px solid oklch(var(--p));
+    outline-offset: 1px;
+  }
+}
+
+// The paperclip (fableUpdates2 task 71), just left of the emoji button and with its look; shown to whoever can upload
+// files into the message
+.chat-composer__attach {
+  position: sticky;
+  top: 0;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0.375rem 0.125rem 0 0;
+  padding: 0.25rem;
+  border-radius: 0.375rem;
+  color: oklch(var(--bc) / 0.6);
+  transition: color 0.15s, background-color 0.15s;
+
+  &:hover {
+    color: oklch(var(--p));
+    background-color: oklch(var(--bc) / 0.08);
+  }
+
+  &:focus-visible {
+    outline: 2px solid oklch(var(--p));
+    outline-offset: 1px;
+  }
+}
+
+// "Uploading a file…" (task 71), above the field while files upload
+.chat-composer__uploading {
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.625rem;
+  font-size: 0.8125rem;
+}
+
+// The emoji picker's popup, the last of the popups above the field, against its right edge (the picker sizes itself,
+// emojiPicker.scss); a spinner while the picker first loads
+.chat-composer__emoji-popup {
+  align-self: flex-end;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.chat-composer__emoji-loading {
+  display: block;
+  margin: 1rem;
 }
 
 // Discord-style message rows: avatar gutter + content, grouped consecutive messages.
@@ -227,8 +326,12 @@
   }
 }
 
+// The avatar stays at the top of its row, beside the name (fableUpdates2 task 74): stretched, the avatar's button
+// grew to the row's height and drew the avatar in its middle. On a reply the gutter starts under the reply line,
+// where the line's connector (.reply::before) ends.
 .msg__gutter {
   display: flex;
+  align-items: flex-start;
   justify-content: center;
 }
 
@@ -312,6 +415,14 @@
   vertical-align: middle;
 }
 
+// "Shown to Anna, Tony": the GM's tag on a GM library card shown to chosen players (fableUpdates2 task 73), after the
+// text or a pinned card's name; its players see no tag
+.msg__tag--shown {
+  @apply bg-info text-info-content;
+  margin-left: 0.25rem;
+  vertical-align: middle;
+}
+
 .msg__time {
   font-size: 0.75rem;
   opacity: 0.5;
@@ -320,6 +431,285 @@
 .msg__body {
   overflow-wrap: anywhere;
   color: oklch(var(--nc) / 0.9);
+}
+
+// A message of only one to five emotes (fableUpdates2 task 66): three times the size, the line height still the row's.
+// "(edited)", the lock and the tags are sized in rem and stay as they are; a custom emote's picture (.emote, in em)
+// grows with the text.
+.msg__body--emoji {
+  font-size: 3em;
+}
+
+// An address in a message (fableUpdates2 task 67): a link to it, in the theme's info colour (as the edit box's hint link)
+.msg__link {
+  color: oklch(var(--in));
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+// Markdown in a message (fableUpdates2 task 72, chatMessageRenderer.tsx): inline code, a code block, a quote and a
+// spoiler. Their tints are the text's own colour made see-through, so the same rules fit the chat, a pinned card and a
+// reply's popup, whose text colours differ. Bold, italics, underline and strike (strong, em, u, s) keep the browser's look.
+.msg__code {
+  padding: 0.0625rem 0.3125rem;
+  border-radius: 0.25rem;
+  background-color: color-mix(in srgb, currentColor 12%, transparent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.875em;
+}
+
+// A code block (a pre): long lines wrap
+.msg__code-block {
+  margin: 0.25rem 0;
+  padding: 0.5rem 0.625rem;
+  border-radius: 0.375rem;
+  border: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+  background-color: color-mix(in srgb, currentColor 6%, transparent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.875em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+// A quote (a blockquote of its lines): a bar on the left
+.msg__quote {
+  margin: 0.125rem 0;
+  padding-left: 0.625rem;
+  border-left: 0.25rem solid color-mix(in srgb, currentColor 35%, transparent);
+}
+
+// A spoiler: a block over its text until clicked (--shown). Hidden, its text keeps its place and nothing in it can be
+// clicked (the click opens the spoiler).
+.msg__spoiler {
+  border-radius: 0.25rem;
+  background-color: color-mix(in srgb, currentColor 40%, transparent);
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid oklch(var(--in));
+    outline-offset: 1px;
+  }
+}
+
+.msg__spoiler:not(.msg__spoiler--shown) > * {
+  visibility: hidden;
+}
+
+.msg__spoiler--shown {
+  background-color: color-mix(in srgb, currentColor 10%, transparent);
+  cursor: auto;
+}
+
+// A message's pictures and sounds under its text (task 67): pictures at most 20rem tall and the chat's width, keeping
+// their shape; sound players as wide as the chat allows, up to 20rem. --small: a Pinned Messages card, a reply's hover
+// box, where pictures are 4rem tall.
+.msg-embeds {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.375rem;
+  margin-top: 0.25rem;
+
+  &__item {
+    display: block;
+    max-width: 100%;
+    line-height: 0;
+  }
+
+  &__picture {
+    display: block;
+    max-width: 100%;
+    max-height: 20rem;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    border-radius: var(--rounded-box, 0.5rem);
+    background-color: oklch(var(--nc) / 0.05);
+  }
+
+  &__audio {
+    width: 20rem;
+    max-width: 100%;
+    height: 2.5rem;
+  }
+
+  // An uploaded file that can't be shown, in a message of only files (fableUpdates2 task 71)
+  &__missing {
+    font-size: 0.8125rem;
+    font-style: italic;
+    color: oklch(var(--bc) / 0.6);
+  }
+
+  &--small {
+    gap: 0.25rem;
+
+    .msg-embeds__picture {
+      max-height: 4rem;
+      border-radius: var(--rounded-btn, 0.375rem);
+    }
+
+    .msg-embeds__audio {
+      width: 14rem;
+      height: 2rem;
+    }
+  }
+}
+
+// A message's GM library cards (fableUpdates2 task 73, libraryCards.tsx), under its text and pictures. Each
+// .library-card is a button: __picture (a square, the picture over __initial, the name's first letter) beside __name
+// over __text (the description for players, three lines at most); --loading while it is asked for (its room taken at
+// once), --gone "No longer shown.". .library-cards--small: a Pinned Messages card (a smaller picture, no description).
+.library-cards {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.375rem;
+  margin-top: 0.25rem;
+}
+
+.library-card {
+  display: grid;
+  grid-template-columns: 4rem minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  column-gap: 0.625rem;
+  row-gap: 0.125rem;
+  width: 22rem;
+  max-width: 100%;
+  min-height: 4.75rem;
+  padding: 0.375rem;
+  border-radius: var(--rounded-box, 0.5rem);
+  border: 1px solid oklch(var(--nc) / 0.15);
+  background-color: oklch(var(--nc) / 0.05);
+  color: inherit;
+  font-size: 0.875rem;
+  text-align: left;
+
+  &:is(button) {
+    cursor: pointer;
+    transition: border-color 0.15s, background-color 0.15s;
+
+    &:hover {
+      border-color: oklch(var(--p) / 0.6);
+      background-color: oklch(var(--nc) / 0.09);
+    }
+
+    &:focus-visible {
+      outline: 2px solid oklch(var(--p));
+      outline-offset: 1px;
+    }
+  }
+
+  // The picture covers the initial; without one (or when it can't load) the initial shows
+  &__picture {
+    position: relative;
+    grid-row: 1 / span 2;
+    display: grid;
+    place-items: center;
+    width: 4rem;
+    height: 4rem;
+    overflow: hidden;
+    border-radius: 0.375rem;
+    background-color: oklch(var(--nc) / 0.08);
+
+    img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+  }
+
+  &__initial {
+    font-size: 1.5rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    opacity: 0.4;
+  }
+
+  &__name {
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    // Without a description, the name sits in the middle
+    &:last-child {
+      grid-row: 1 / span 2;
+      align-self: center;
+    }
+  }
+
+  &__text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+    font-size: 0.8125rem;
+    overflow-wrap: anywhere;
+    opacity: 0.8;
+  }
+
+  &--gone {
+    display: block;
+    min-height: 0;
+    padding: 0.375rem 0.625rem;
+    font-size: 0.8125rem;
+    font-style: italic;
+    color: oklch(var(--nc) / 0.6);
+  }
+}
+
+.library-cards--small {
+  gap: 0.25rem;
+
+  .library-card {
+    grid-template-columns: 2.5rem minmax(0, 1fr);
+    width: 16rem;
+    min-height: 3.25rem;
+    padding: 0.25rem;
+    font-size: 0.8125rem;
+  }
+
+  .library-card__picture {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+
+  .library-card__initial {
+    font-size: 1rem;
+  }
+
+  .library-card--gone {
+    min-height: 0;
+  }
+}
+
+// A library card opened in the app's popup (task 73): __picture (at most 24rem tall) over __text (the description for
+// players, line breaks kept); the popup's title is the entry's name
+.library-card-view {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  font-size: 0.875rem;
+
+  &__picture {
+    display: block;
+    align-self: center;
+    max-width: 100%;
+    max-height: 24rem;
+    border-radius: 0.5rem;
+    object-fit: contain;
+  }
+
+  &__text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
 }
 
 .msg__edited {
@@ -365,15 +755,59 @@
     }
   }
 
+  // The GM's "Apply" under the dice lines, in Canon and Turn (rollResult.tsx, fableUpdates2 task 84)
+  &__apply {
+    margin-top: 0.25rem;
+  }
+
   // A deleted result, which only the GM sees (with "Show deleted messages" on)
   &[data-deleted] {
     opacity: 0.5;
   }
 }
 
-// A message's reactions (reactionChips.tsx, fableUpdates2 task 60): under its text and dice lines, inside an attached
-// dice result's panel, under a prompt's card. One chip per emoji with how many reacted; yours (--mine) in the primary
-// colour. A deleted row's chips fade with its content (.msg--deleted; a prompt's below).
+// The GM's "Apply roll" popup (applyRollForm.tsx, fableUpdates2 task 84): a character, Damage or Healing, the amount
+.apply-roll {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+
+  &__loading {
+    display: flex;
+    justify-content: center;
+    padding: 1rem 0;
+  }
+
+  &__kinds {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  &__kind {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    margin-right: 1rem;
+    cursor: pointer;
+  }
+
+  &__totals {
+    font-size: 0.75rem;
+    opacity: 0.7;
+  }
+
+  &__actions {
+    display: flex;
+    justify-content: flex-end;
+  }
+}
+
+// A message's reactions (reactionChips.tsx, fableUpdates2 task 60): the last thing in its row, under its text, dice
+// lines and attached results (task 74); inside an attached dice result's panel; under a prompt's card. One chip per
+// emoji with how many reacted; yours (--mine) in the primary colour. A deleted row's chips fade with its content
+// (.msg--deleted; a prompt's below).
 .reactions {
   display: flex;
   flex-wrap: wrap;
@@ -425,6 +859,13 @@
 
   &__emoji {
     font-size: 0.9375rem;
+  }
+
+  // A custom emote's picture (task 69), in place of the emoji
+  &__emote {
+    display: block;
+    width: 1.125rem;
+    height: 1.125rem;
   }
 
   &__count {
@@ -644,10 +1085,6 @@
 
   &:hover {
     color: oklch(var(--nc));
-
-    .reply__popup {
-      display: block;
-    }
   }
 
   &--missing {
@@ -676,6 +1113,16 @@
   font-weight: 600;
 }
 
+// The original's first picture, one line tall (task 67)
+.reply__thumb {
+  flex-shrink: 0;
+  height: 1rem;
+  width: auto;
+  max-width: 2rem;
+  object-fit: cover;
+  border-radius: 0.1875rem;
+}
+
 .reply__text {
   min-width: 0;
   overflow: hidden;
@@ -683,15 +1130,15 @@
   white-space: nowrap;
 }
 
+// The original in full, over the page while the mouse is on the line (in the hover layer since task 71, globals.scss;
+// it no longer inherits the line's size and colour): at most as wide as the line
 .reply__popup {
-  display: none;
-  position: absolute;
-  top: 100%;
-  left: 0;
-  z-index: 30;
   width: max-content;
-  max-width: min(28rem, 100%);
+  max-width: min(28rem, var(--hover-anchor-width, 28rem));
   max-height: 16rem;
+  font-size: 0.8125rem;
+  line-height: 1.375;
+  color: oklch(var(--nc));
   overflow-y: auto;
   padding: 0.5rem 0.75rem;
   border-radius: 0.5rem;
@@ -700,6 +1147,52 @@
   box-shadow: 0 8px 16px color-mix(in srgb, var(--pu-shadow) 35%, transparent);
   cursor: default;
   white-space: normal;
+}
+
+// The warning before a link in a message opens (task 67), in the app's popup: the address with its site in bold, the
+// toggle to trust all of the game's links, Cancel and Go. Not "link-warning": DaisyUI has that class (a yellow link).
+.leave-site {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+
+  &__lead {
+    opacity: 0.8;
+  }
+
+  &__address {
+    padding: 0.5rem 0.75rem;
+    border-radius: var(--rounded-btn, 0.375rem);
+    background-color: oklch(var(--b2));
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+  }
+
+  &__site {
+    font-weight: 700;
+  }
+
+  &__trust {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.25rem;
+    cursor: pointer;
+  }
+
+  &__note {
+    font-size: 0.8125rem;
+    opacity: 0.6;
+  }
+
+  &__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+  }
 }
 
 // Popups stacked above the composer's field: reply bar on top, then command/mention options.
@@ -749,6 +1242,22 @@
   }
 }
 
+// A /roll stat without a character (chatOptionHeader.tsx, fableUpdates2 task 83): greyed at about half strength, and
+// picked like any other. Highlighted, it stays a little faded but readable on the highlight.
+.chat-options__item--unavailable {
+  color: oklch(var(--bc) / 0.5);
+
+  &.chat-options__item--active {
+    color: oklch(var(--pc) / 0.75);
+  }
+
+  // Its note ("no character", "with as @Name") at the entry's own strength, not faded again, highlighted too
+  .chat-options__note,
+  &.chat-options__item--active .chat-options__note {
+    opacity: 1;
+  }
+}
+
 // A short hint after an entry's name: the GM's /prompt steps (fableUpdates2 task 58). It takes the entry's text colour,
 // so it stays readable on the highlighted one.
 .chat-options__note {
@@ -760,6 +1269,11 @@
   .chat-options__item--active & {
     opacity: 0.85;
   }
+}
+
+// A custom emote's picture before its :name: in the ":" list (chatOptionHeader.tsx, fableUpdates2 task 69)
+.chat-options__image {
+  margin-right: 0.5rem;
 }
 
 .chat-reply-bar {

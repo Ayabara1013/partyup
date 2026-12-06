@@ -29,6 +29,9 @@ const MORGAN: Person = {id: `sample-gm`, name: `Morgan`};
 const ROWAN: Person = {id: `sample-rowan`, name: `Rowan`, colour: `#5b9bd5`};
 const MIRA: Person = {id: `sample-mira`, name: `Mira`, colour: `#d08c4a`};
 const TOBIN: Person = {id: `sample-tobin`, name: `Tobin`};
+// A chat's first row shows its date (chatWindow.tsx, fableUpdates2 task 86); the play page writes it in the viewer's
+// language, the sample in one fixed form
+const SAMPLE_DATE = `Monday, 7 December 2026`;
 
 export default function ThemePlayPreview() {
     const [role, setRole] = useState<Role>(`player`);
@@ -133,6 +136,7 @@ function PlaySample({role}: { role: Role }) {
                     </header>
                     <Chat channel="canon" description="The story so far" pins={1} composer={isGm}
                           notice={isGm ? null : `Only the GM can post in Canon.`}>
+                        <div className="chat-window__date">{SAMPLE_DATE}</div>
                         <div className="chat-window__story">Act 1</div>
                         <Row who={MORGAN} you={you} header time="8:30 PM">
                             <Text>The caravan leaves Highmoor at dawn. Rain has turned the road to mud.</Text>
@@ -140,10 +144,15 @@ function PlaySample({role}: { role: Role }) {
                         <Row who={MORGAN} you={you} time="8:31 PM">
                             <Text>By noon you reach the old watchtower.</Text>
                         </Row>
+                        {/* In Canon, which has room: Mira's open player card covers the end of Open */}
+                        <Row who={MORGAN} you={you} time="8:32 PM">
+                            <MarkdownSample/>
+                        </Row>
                     </Chat>
                 </div>
 
                 <Chat channel="turn" description="In character, on your turn" pins={0} composer>
+                    <div className="chat-window__date">{SAMPLE_DATE}</div>
                     <Row who={ROWAN} you={you} header time="8:38 PM">
                         <Text>/roll 1d20 + [stealth]</Text>
                         <div className="roll-result">
@@ -174,6 +183,7 @@ function PlaySample({role}: { role: Role }) {
                 </Chat>
 
                 <Chat channel="open" description="Out of character" pins={0} composer>
+                    <div className="chat-window__date">{SAMPLE_DATE}</div>
                     <Row who={MIRA} you={you} header time="8:33 PM">
                         <Text>Anyone else hungry?</Text>
                         <div className="reactions">
@@ -253,6 +263,10 @@ function Chat({channel, description, pins, composer, notice = null, children}: {
                               {/* Slate's placeholder, as it draws it */}
                               <span style={{opacity: 0.333, pointerEvents: `none`, userSelect: `none`}}>Message #{channel}</span>
                           </div>
+                          {/* The emoji button (fableUpdates2 task 65), inert like the rest of the sample */}
+                          <button type="button" className="chat-composer__emoji" aria-label="Emoji" tabIndex={-1}>
+                              <SmileIcon/>
+                          </button>
                       </div>
                   </div>}
                 {notice && <div className="chat-window__notice">{notice}</div>}
@@ -295,6 +309,25 @@ function Text({children}: { children: ReactNode }) {
 
 function Paragraph({children}: { children: ReactNode }) {
     return <div className="relative"><span>{children}</span></div>;
+}
+
+// A message with markdown (chatMessageRenderer.tsx, fableUpdates2 task 72): a quote line, then bold, italics, inline
+// code and a spoiler, which opens on a click as in the chat
+function MarkdownSample() {
+    const [shown, setShown] = useState(false);
+    return (
+        <div className="msg__body">
+            <blockquote className="msg__quote"><Paragraph>Turn back, travellers.</Paragraph></blockquote>
+            <div className="relative">
+                <span>The note is in </span><strong><span>red ink</span></strong><span>, still </span><em><span>wet</span></em>
+                <span>, sealed </span><code className="msg__code">MXIV</code><span>. </span>
+                {shown
+                    ? <span className="msg__spoiler msg__spoiler--shown"><span>Someone watches from the top.</span></span>
+                    : <span className="msg__spoiler" role="button" tabIndex={0} aria-label="Spoiler: show"
+                            onClick={() => setShown(true)}><span>Someone watches from the top.</span></span>}
+            </div>
+        </div>
+    );
 }
 
 function Mention({name}: { name: string }) {
@@ -392,6 +425,19 @@ function PinIcon() {
              strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M12 17v5"/>
             <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
+        </svg>
+    );
+}
+
+// Lucide "smile" icon (ISC license), as the chat box's emoji button (chatInput.tsx)
+function SmileIcon() {
+    return (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+             strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"/>
+            <path d="M8 14s1.5 2 4 2 4-2 4-2"/>
+            <line x1="9" x2="9.01" y1="9" y2="9"/>
+            <line x1="15" x2="15.01" y1="9" y2="9"/>
         </svg>
     );
 }

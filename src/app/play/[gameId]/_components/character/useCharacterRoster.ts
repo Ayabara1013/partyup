@@ -1,4 +1,4 @@
-import {useEffect, useState} from "react";
+import {useCallback, useEffect, useRef, useState} from "react";
 import {GraveCharacter, RosterEntry, supabaseCharacter} from "@/lib/supabase/db/character";
 
 // One action (creating a character, sending one to the grave) changes a seat and a character: wait this long after
@@ -10,6 +10,7 @@ const reFetchDelayMs = 150;
 export function useCharacterRoster(gameId: string | undefined, withGraveyard: boolean) {
     const [roster, setRoster] = useState<RosterEntry[]>([]);
     const [graveyard, setGraveyard] = useState<GraveCharacter[]>([]);
+    const reload = useRef<() => void>(() => {}); // the open effect's refetch, for refresh below
 
     useEffect(() => {
         if (!gameId) return;
@@ -36,15 +37,21 @@ export function useCharacterRoster(gameId: string | undefined, withGraveyard: bo
             }, reFetchDelayMs);
         };
 
+        reload.current = scheduleLoad;
         load(); // the first load stays immediate
         // Also after a rejoin or a rebuild of the channel (fableUpdates2 task 38), as changes meanwhile are missed
         const live = supabaseCharacter.live.roster(gameId, scheduleLoad);
         return () => {
             latest++; // drops any answer still on its way
+            reload.current = () => {};
             if (timer) clearTimeout(timer);
             live.close();
         };
     }, [gameId, withGraveyard]);
 
-    return {roster, graveyard};
+    // A refetch on request, for an action whose Realtime event may not arrive: a deleted seat (fableUpdates2 task 78;
+    // Supabase filters a DELETE only on tables with replica identity full)
+    const refresh = useCallback(() => reload.current(), []);
+
+    return {roster, graveyard, refresh};
 }

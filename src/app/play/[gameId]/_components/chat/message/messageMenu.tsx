@@ -6,11 +6,13 @@ import {supabaseInGame} from "@/lib/supabase/db/inGame";
 import RollMenu from "@/app/play/[gameId]/_components/chat/message/rollMenu";
 import StoryTagMenu, {StoryMenuInfo} from "@/app/play/[gameId]/_components/chat/message/storyTagMenu";
 import ReactionMenu, {ReactItem} from "@/app/play/[gameId]/_components/chat/message/reactionMenu";
+import {useGameEmotes} from "@/app/play/[gameId]/_components/emotesContext";
 import type {TagSet} from "@/lib/assets/rollPrompts";
 import type {CachedMessage} from "@/lib/util/localStorage";
 import {usePromptDialog} from "@/app/play/[gameId]/_components/gmTools/promptDialog";
 import type {ChatMessageProps} from "@/app/play/[gameId]/_components/chat/message/chatMessage";
 import type {PlayerPermission} from "@/lib/supabase/db/character";
+import {findEntries} from "@/lib/supabase/util/libraryCards";
 
 export type MessageMenuProps = {
     message: ChatMessageProps[`message`];
@@ -33,6 +35,9 @@ export function useMessageMenu({
 }: MessageMenuProps) {
     const setContextMenu = useContextMenuSetter();
     const openPrompt = usePromptDialog();
+    // The game's custom emotes for "React" (task 69): the menu is drawn at the app's root, outside the play page's
+    // emotes, so they go to it as a prop
+    const {list: emotes} = useGameEmotes();
 
     const channels: string[] = Array.isArray(message.channel) ? message.channel : [message.channel];
     const isGm = game.gmUid === userId;
@@ -91,7 +96,10 @@ export function useMessageMenu({
         const options = [<ReactItem key="react"/>];
         // System messages only get canon toggle, pin and delete
         if (!message.system && canReply) options.push(item(`reply`, `Reply`, () => onReply(message)));
-        if (isAuthor && !message.locked) options.push(item(`edit`, `Edit Message`, onEdit));
+        // Not a message holding a library card (task 73): its editor would show the card's raw token
+        if (isAuthor && !message.locked && findEntries(message.messageText ?? ``).length === 0) {
+            options.push(item(`edit`, `Edit Message`, onEdit));
+        }
         // The GM's prompt dialog with the message's player set (task 34); right-clicking the avatar opens this menu too
         const player = isGm && !message.system && message.playerId !== game.gmUid
             ? (game.players ?? []).find((p: { id: string, name: string }) => p.id === message.playerId) : null;
@@ -117,7 +125,8 @@ export function useMessageMenu({
         const story = isGm ? storyMenu : null;
         setContextMenu({
             style, clicked: true,
-            options: <ReactionMenu key={e.timeStamp} messageId={message.id} reactions={message.reactions} userId={userId}>
+            options: <ReactionMenu key={e.timeStamp} messageId={message.id} reactions={message.reactions} userId={userId}
+                                   emotes={emotes}>
                 {isGm && isRollResult
                     ? <RollMenu key={e.timeStamp} items={options} messageId={message.id} log={message.log}
                                 story={story ? {tags: message.tags, info: story} : null}/>

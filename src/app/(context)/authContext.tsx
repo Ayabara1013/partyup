@@ -33,6 +33,8 @@ const notificationToast: Record<string, { text?: string, gm?: gameToast, player?
     game_edited: {gm: (name) => `You updated: ${name}.`, player: (name) => `${name} has been updated.`},
     game_started: {gm: (name) => `You started: ${name}.`, player: (name) => `${name} has started.`},
     game_stopped: {gm: (name) => `You stopped: ${name}.`, player: (name) => `${name} has stopped.`},
+    // The GM removed you (fableUpdates2 task 78); the lists reload and an open play page of that game sends you away
+    player_removed: {player: (name) => `You were removed from ${name}.`},
 };
 
 // Whether the game lists already show what a notification reports, so it needs no refresh. `game_edited` can't be

@@ -18,6 +18,8 @@
 // Task 32: blind has the player roll while only the GM sees the result; secret keeps the prompt, the roll and the
 // result the GM's (their browser rolls for the player); hidden_dc keeps the DC from the players (a GM-only note);
 // passive>perception (or "passive perception") shows the GM each asked player's passive value, nothing rolled.
+// Task 88: hide_gm=1d hides a player's prompt from the GM for that time (1m to 7d, hideGm); the database sets the time
+// from the word, and its replies are hidden the same way.
 //
 // The tags come from the game's tag tree (fableUpdates2 task 33: tag_nodes, read by tags.ts; until it has loaded, the
 // lists in the code). A prompt sent with its tag's id (prompt_tag_id) reads that node, so a rename or a move never
@@ -25,8 +27,10 @@
 // looked up first and may roll a formula of their own ("1d20 + [wisdom] + 2").
 //
 // Tokens are read by their shape, so their order doesn't matter. The text is the prompt's identifier (nothing else
-// marks a message as one), so the GM can type a prompt as well as send one from GM Tools. Only the GM's messages count
-// (the callers check). A prompt is one line. Its target (fableUpdates2 task 28): players picked from the @ list (<@id>,
+// marks a message as one), so the GM can type a prompt as well as send one from GM Tools. Only the GM's messages count,
+// and those of a player the GM allowed (fableUpdates2 task 85: the database lets nobody else send a prompt; such a
+// player's prompt never asks themselves, and can't have what playerPromptRefusal names); the callers check. A prompt is
+// one line. Its target (fableUpdates2 task 28): players picked from the @ list (<@id>,
 // one or more), @party, @all, @none or no target (open), or @char:Name; a reply asks one picked player only.
 import {ABILITIES, DND5E_SKILL_LABELS, PF2E_SKILL_LABELS} from "@/lib/character/options";
 import {capitalize} from "@/lib/util/strings";
@@ -48,6 +52,10 @@ export type OnTimeout = `skip` | `auto` | `gm`;
 // the result (the roll function makes it GM-only); secret: the prompt, the roll and the result are the GM's only (the
 // GM's browser rolls for the player at once)
 export type Visibility = `everyone` | `blind` | `secret`;
+
+// A player's prompt hidden from the GM (fableUpdates2 task 88, hide_gm=1d): for how long (null: not a time from the
+// duration words), and the word as written
+export type HideGm = { ms: number | null, token: string };
 
 export type RollPrompt = {
     target: PromptTarget;
@@ -75,6 +83,7 @@ export type RollPrompt = {
     visibility: Visibility;
     hiddenDc: boolean;
     passive?: string;
+    hideGm?: HideGm; // task 88: only a player's prompt may be sent with it (playerPromptRefusal, promptSendPlan)
 };
 
 // A reply or choice prompt: the spec's two verbs that aren't rolls
@@ -85,6 +94,7 @@ export type TalkPrompt = {
     options: string[];       // choice: each further "…"; reply: none
     unused: string[];        // words and args this version doesn't act on
     deadline: number | null;
+    hideGm?: HideGm;         // task 88, as on a roll prompt
 };
 
 export type Prompt = RollPrompt | TalkPrompt;
@@ -110,9 +120,9 @@ export type CountedRoll = {
 // has each player's attack roll, and, without a weapon, the reader's own weapon names (null: no character; not set
 // until the roster has loaded). Any other roll prompt has each player's counted rolls, in order (task 29). Task 32: a
 // hidden DC as the GM's note gives it (only the GM's browser has the note), and a passive check's value for each asked
-// player (null: none).
+// player (null: none). by: who sent the prompt, the GM or a player the GM allowed (task 85).
 export type PromptState = {
-    prompt: Prompt, asked: string[], open: boolean, answers: Map<string, string>, key: string,
+    prompt: Prompt, by: string, asked: string[], open: boolean, answers: Map<string, string>, key: string,
     attacks?: Map<string, AttackRoll>, weapons?: string[] | null, rolls?: Map<string, CountedRoll[]>,
     hiddenDc?: number, passives?: Map<string, number | null>,
 };
@@ -121,6 +131,8 @@ export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;
 export const DAY = 24 * HOUR;
 const UNIT_MS: Record<string, number> = {m: MINUTE, h: HOUR, d: DAY};
+// The longest a prompt can be hidden from the GM (task 88; the database refuses longer)
+export const MAX_HIDE_GM = 7 * DAY;
 
 // "/prompt" or "/prompt!" (forced) and the rest of the line; one line only
 const PROMPT_RE = /^\s*\/prompt(!?)(?=\s|$)(.*)$/i;
@@ -140,6 +152,8 @@ const TIME_RE = /^\d{1,2}:\d{2}$/;
 const FLAGS = new Set([`adv`, `dis`, `group`, `secret`, `blind`, `hidden_dc`]);
 // on_timeout=auto|skip|gm (task 31); any other value stays not used
 const ON_TIMEOUT_RE = /^on_timeout=(auto|skip|gm)$/i;
+// hide_gm=<time> (task 88): the time is read with DURATION_RE
+const HIDE_GM_RE = /^hide_gm=(.*)$/i;
 const TALK_VERBS = new Set([`reply`, `choice`]);
 // A typed choice has 2 to 10 options; fewer or more and it stays a plain message
 const MIN_OPTIONS = 2;
@@ -410,13 +424,14 @@ function resolveTag(path: string, layers: KeyedTag[][]): RollTag | `group` | nul
 }
 
 // A "/prompt" line's tokens by their shape: the target, the time limit, the "…" texts in order, the words, and the
-// tokens this version doesn't act on; "/prompt!" or "forced", and on_timeout= (task 31; only a roll prompt uses them).
+// tokens this version doesn't act on; "/prompt!" or "forced", and on_timeout= (task 31; only a roll prompt uses them);
+// hide_gm= (task 88).
 // Null when it can't be a card: picked players mixed with a group word or two group words, any other @ word (a typed
 // name, @room:…), or no words. No target is an open prompt (the spec: "@none (or no target)"). createdAt is the
 // message's, for a time limit like "10m".
 type PromptTokens = {
     target: PromptTarget, deadline: number | null, quotes: string[], words: string[], unused: string[],
-    forced: boolean, onTimeout: { value: OnTimeout, token: string } | null,
+    forced: boolean, onTimeout: { value: OnTimeout, token: string } | null, hideGm: HideGm | null,
 };
 
 function readTokens(text: string | null | undefined, createdAt: string | undefined): PromptTokens | null {
@@ -425,6 +440,7 @@ function readTokens(text: string | null | undefined, createdAt: string | undefin
 
     let forced = !!match[1]; // "/prompt!"
     let onTimeout: PromptTokens[`onTimeout`] = null;
+    let hideGm: HideGm | null = null;
     const picked: string[] = [];
     let group: PromptTarget | null = null;
     let deadline: number | null = null;
@@ -465,6 +481,13 @@ function readTokens(text: string | null | undefined, createdAt: string | undefin
             onTimeout = {value: timeout[1].toLowerCase() as OnTimeout, token: word};
             continue;
         }
+        // hide_gm=: the first one counts (as the database reads it), a repeat isn't used
+        const hide = HIDE_GM_RE.exec(word);
+        if (hide && !hideGm) {
+            const time = DURATION_RE.exec(hide[1]);
+            hideGm = {ms: time ? Number(time[1]) * UNIT_MS[time[2].toLowerCase()] : null, token: word};
+            continue;
+        }
 
         // A time limit: 10m / 2h / 3d (also written "in 10m"), counted from the message's time, or "by <UTC>"
         if (lower === `in` && DURATION_RE.test(wordAt(i + 1))) continue;
@@ -495,7 +518,7 @@ function readTokens(text: string | null | undefined, createdAt: string | undefin
 
     if (words.length === 0) return null;
     const target: PromptTarget = picked.length > 0 ? {kind: `players`, ids: picked} : group ?? {kind: `open`};
-    return {target, deadline, quotes, words, unused, forced, onTimeout};
+    return {target, deadline, quotes, words, unused, forced, onTimeout, hideGm};
 }
 
 // ---------- A roll's edge, and a skill's other ability or proficiency (fableUpdates2 task 30) ----------
@@ -800,9 +823,11 @@ function withoutDcWords(text: string): string {
 // What the GM's browser sends for a line (the chat box and the prompt dialog): GM-only (visibleTo `[]`) for a secret
 // prompt and a passive check; for a hidden DC the text without its dc= words, then the GM-only note "dc=15" replying to
 // it (a GM-only prompt keeps its DC in the text). Refused: a secret prompt with nobody to roll for (like a forced one),
-// and hidden_dc without a DC. Anything else is sent as it is, for everyone.
+// and hidden_dc without a DC, and hide_gm= (task 88: only a player's prompt is hidden from the GM). Anything else is
+// sent as it is, for everyone.
 export type PromptSend = { text: string, visibleTo: string[] | null, note: string | null };
 export function promptSendPlan(text: string, tags: TagSet): PromptSend | { error: string } {
+    if (hideGmWord(text) !== null) return {error: `Only a player's prompt can be hidden from the GM.`};
     const prompt = readRollPrompt(text, new Date().toISOString(), tags);
     if (!prompt) return {text, visibleTo: null, note: null};
     if (prompt.visibility === `secret` && prompt.target.kind === `open`) {
@@ -814,7 +839,7 @@ export function promptSendPlan(text: string, tags: TagSet): PromptSend | { error
     return {text: withoutDcWords(text), visibleTo: null, note: `dc=${prompt.dc}`};
 }
 
-type PromptBase = Pick<RollPrompt, `target` | `reason` | `deadline` | `forced` | `onTimeout`>;
+type PromptBase = Pick<RollPrompt, `target` | `reason` | `deadline` | `forced` | `onTimeout` | `hideGm`>;
 
 // A tag as a roll prompt: the d20 takes the edge; a skill (takesSkill) takes ability= / prof= into its [tag]. A
 // homebrew tag with a formula (task 36) sends the formula, its one single d20 taking the edge; ability= / prof= don't
@@ -844,11 +869,14 @@ function rollFromTokens(tokens: PromptTokens, tags: TagSet, tagId: string | null
 
 // The same without a roll's DC, modifier, repeats and group (task 29)
 function baseRollFromTokens(
-    {target, deadline, quotes, words, unused, forced, onTimeout}: PromptTokens, tags: TagSet, tagId: string | null
+    {target, deadline, quotes, words, unused, forced, onTimeout, hideGm}: PromptTokens, tags: TagSet, tagId: string | null
 ): BaseRollPrompt | null {
     const head = words[0].toLowerCase();
     if (TALK_VERBS.has(head)) return null;
-    const base: PromptBase = {target, reason: quotes.join(` `) || null, deadline, forced, onTimeout: onTimeout?.value ?? `skip`};
+    const base: PromptBase = {
+        target, reason: quotes.join(` `) || null, deadline, forced, onTimeout: onTimeout?.value ?? `skip`,
+        ...(hideGm && {hideGm}),
+    };
     const system = tags.system;
     // A qualified tag ("5e:athletics") is looked up in that system's pack only, and is never dice ("5e…" starts
     // with a digit)
@@ -927,18 +955,18 @@ function baseRollFromTokens(
 // takes any target; a reply asks one picked player (it hands them the one talking stick), so a reply to a group or to
 // several players is a plain message. Forced has no meaning here, so a forced one stays a plain message; on_timeout=
 // isn't used.
-function talkFromTokens({target, deadline, quotes, words, unused, forced, onTimeout}: PromptTokens): TalkPrompt | null {
+function talkFromTokens({target, deadline, quotes, words, unused, forced, onTimeout, hideGm}: PromptTokens): TalkPrompt | null {
     const verb = words[0].toLowerCase();
     if (verb !== `reply` && verb !== `choice`) return null;
     if (forced) return null;
     const notUsed = [...words.slice(1), ...unused, ...(onTimeout ? [onTimeout.token] : [])];
     if (verb === `reply`) {
         if (target.kind !== `players` || target.ids.length !== 1) return null;
-        return {verb, target, question: quotes.join(` `) || null, options: [], unused: notUsed, deadline};
+        return {verb, target, question: quotes.join(` `) || null, options: [], unused: notUsed, deadline, ...(hideGm && {hideGm})};
     }
     const options = quotes.slice(1);
     if (options.length < MIN_OPTIONS || options.length > MAX_OPTIONS) return null;
-    return {verb, target, question: quotes[0], options, unused: notUsed, deadline};
+    return {verb, target, question: quotes[0], options, unused: notUsed, deadline, ...(hideGm && {hideGm})};
 }
 
 // A message's text as a roll prompt, or null when it isn't one this version can show as a card (it is then a plain
@@ -955,6 +983,47 @@ export function readRollPrompt(
 // has loaded
 export const promptTagIdOf = (text: string, tags: TagSet): string | null =>
     readRollPrompt(text, new Date().toISOString(), tags)?.tagId ?? null;
+
+// What a player's prompt can't have (fableUpdates2 task 85: rolls and replies only, decision 1 (a)): a choice or a
+// passive check, and what needs the GM's browser rolling for the asked players or a GM-only row (secret, forced,
+// hidden_dc, on_timeout=auto / gm). The sentence the chat box and the message editor show, or null when a player may
+// send it; read elsewhere, such a player's prompt is a plain message. Given the prompter and the GM (the chat box, the
+// editor), it also refuses picked players that include either of them. Task 88: hidden from the GM (hide_gm=), a prompt
+// needs a time from 1m to 7d and players picked from the @ list (decision 7), as the database does.
+export function playerPromptRefusal(prompt: Prompt, by?: string, gmUid?: string): string | null {
+    const {target, hideGm} = prompt;
+    if (by && target.kind === `players` && target.ids.some((id) => id === by || id === gmUid)) {
+        return `Your prompt asks other players, not the GM or yourself.`;
+    }
+    if (hideGm) {
+        if (hideGm.ms === null) return `Write hide_gm= as a time from 1m to 7d, like hide_gm=1d.`;
+        if (hideGm.ms > MAX_HIDE_GM) return `A prompt can be hidden from the GM for at most 7 days.`;
+        if (target.kind !== `players`) return `A prompt hidden from the GM names its players, not @party, @all, @char: or no one.`;
+    }
+    if (`verb` in prompt) return prompt.verb === `choice` ? `A player's prompt can't be a choice.` : null;
+    if (prompt.passive) return `A player's prompt can't be a passive check.`;
+    if (prompt.visibility === `secret`) return `A player's prompt can't be secret; blind hides the result.`;
+    if (prompt.forced) return `A player's prompt can't be forced.`;
+    if (prompt.hiddenDc) return `A player's prompt can't hide its DC.`;
+    if (prompt.onTimeout !== `skip`) return `A player's prompt can't use on_timeout=${prompt.onTimeout}.`;
+    return null;
+}
+
+// A line's hide_gm= time as the database reads it (enforce_chat_message_access, task 88): on a line that starts like a
+// prompt (read wider than PROMPT_RE, as the database does), the first hide_gm= word outside "…"; null without one.
+// The chat box refuses a line the database would hide that it can't read as a prompt.
+const DB_PROMPT_RE = /^\W*\/prompt(\W|$)/i;
+const HIDE_GM_WORD_RE = /(?:^|\s)hide_gm=(\S*)/i;
+export function hideGmWord(text: string): string | null {
+    if (!DB_PROMPT_RE.test(text)) return null;
+    return HIDE_GM_WORD_RE.exec(text.replace(/"[^"]*"|“[^”]*”/g, ` `))?.[1] ?? null;
+}
+
+// Who reads a player's prompt hidden from the GM (task 88): the prompter, then the players it picked (the database
+// checks the same: the sender and at least one other seated player, never the GM). Null when it isn't hidden or
+// names no players (playerPromptRefusal refuses that).
+export const hiddenPromptReaders = (prompt: Prompt, by: string): string[] | null =>
+    prompt.hideGm && prompt.target.kind === `players` ? [by, ...prompt.target.ids.filter((id) => id !== by)] : null;
 
 // A forced roll prompt with nobody to roll for (@none, or no target): the composer doesn't send it (task 31)
 export function forcedWithoutPlayer(text: string, tags: TagSet): boolean {

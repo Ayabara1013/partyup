@@ -78,18 +78,13 @@ const GameCard = memo(function GameCard({game, isGm, userId, updateGames}: GameC
 
             <div className="game-card__seats">
                 <span className={`game-card__count game-tile__seat-count ${countClass}`}>{players.length} / {seats}</span>
-                <SeatList game={game} players={players} seats={seats} userId={userId}/>
+                <SeatList players={players} seats={seats} userId={userId}/>
             </div>
         </article>
     )
 });
 
-function SeatList({game, players, seats, userId}: { game: any, players: any[], seats: number, userId: string | undefined }) {
-    const copyInvite = async () => {
-        await navigator.clipboard.writeText(dirHref.games.inviteLink(game.inviteCode));
-        toast(`Copied invite link`);
-    };
-
+function SeatList({players, seats, userId}: { players: any[], seats: number, userId: string | undefined }) {
     const openSeats = Math.max(seats - players.length, 0);
 
     return (
@@ -100,12 +95,9 @@ function SeatList({game, players, seats, userId}: { game: any, players: any[], s
                     {player.name}{player.id === userId ? ` (you)` : ``}
                 </li>
             )}
+            {/* An open seat reads "Empty", started or not; inviting is the card's "Invite" button (fableUpdates2 task 77) */}
             {Array.from({length: openSeats}, (_, i) =>
-                <li key={`open-${i}`}>
-                    {game.started
-                        ? <span className="seat seat--empty">Empty</span>
-                        : <button className="seat seat--open" onClick={copyInvite} title="Copy invite link">Invite</button>}
-                </li>
+                <li key={`open-${i}`}><span className="seat seat--empty">Empty</span></li>
             )}
         </ul>
     )
@@ -132,15 +124,23 @@ function GameActions({game, isGm, updateGames}: { game: any, isGm: boolean, upda
         showModal();
     };
 
+    const copyInvite = async () => {
+        await navigator.clipboard.writeText(dirHref.games.inviteLink(game.inviteCode));
+        toast(`Copied invite link`);
+    };
+
 
     return (
         <div className="game-card__actions">
-            {isGm && !game.started &&
+            {/* "Join requests" on every GM game, started too; "Invite" on every card, GM's and players', full or not
+                (fableUpdates2 task 77) */}
+            {isGm &&
               <button className={SUBTLE_BUTTON} onClick={showJoinRequests} disabled={requestCount === 0}>
                 Join requests
                 {requestCount > 0 && <span className="badge badge-sm badge-primary">{requestCount}</span>}
               </button>
             }
+            <button className={SUBTLE_BUTTON} onClick={copyInvite} title="Copy invite link">Invite</button>
             {isGm && <Link href={dirHref.games.edit(game.id)} className={SUBTLE_BUTTON}>Edit</Link>}
             {game.started
                 ? <Link href={dirHref.games.play(game.id)} className="btn btn-sm btn-primary">Play</Link>

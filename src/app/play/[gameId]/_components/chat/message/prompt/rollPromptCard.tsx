@@ -35,7 +35,8 @@ const forcedWords = (answer: string | undefined) =>
 // every asked player has a result or the time is up; no roll or an error counts as not succeeding.
 // Task 32: the args also read "Blind" or "Secret"; a hidden DC reads "DC hidden" for players and "DC 15 (hidden)" for
 // the GM (the DC from their note), and only the GM gets outcomes and the group's verdict by it. A blind roll's result
-// reaches only the GM, so players read "Rolled" without totals. A GM-only card has the "GM ONLY" tag.
+// reaches only the GM, so players read "Rolled" without totals. A GM-only card has the "GM ONLY" tag. Task 85: a
+// player's blind prompt's results reach the GM and its prompter, who also reads the totals.
 export default function RollPromptCard(
     {prompt, state, messageId, channels, game, userId, isGm, canTalk, edited, deleted, sentAt, gmOnly}: RollPromptCardProps
 ) {
@@ -112,10 +113,10 @@ export default function RollPromptCard(
 
     // Task 29: the args the prompt uses; a player's rolls after "Rolled" (with a DC or repeats); the group's verdict.
     // Task 32: the DC is the text's, else the GM's hidden-DC note's (only the GM has it); a blind roll's results only
-    // reach the GM.
+    // reach the GM, and a player's prompter (task 85).
     const dc = prompt.dc ?? state.hiddenDc ?? null;
     const dcArg = prompt.hiddenDc ? (isGm && dc !== null ? `DC ${dc} (hidden)` : `DC hidden`) : dc !== null && `DC ${dc}`;
-    const seesResults = isGm || prompt.visibility !== `blind`;
+    const seesResults = isGm || prompt.visibility !== `blind` || (!!userId && userId === state.by);
     const args = [prompt.visibility === `blind` && `Blind`, prompt.visibility === `secret` && `Secret`, dcArg, prompt.mod,
         prompt.repeat > 1 && `${prompt.repeat} rolls`, prompt.group && `Group`].filter((arg): arg is string => !!arg);
     const rollText = (r: CountedRoll): ReactNode => r.failed ? `couldn't roll`

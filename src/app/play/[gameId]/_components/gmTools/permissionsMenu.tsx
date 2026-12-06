@@ -2,12 +2,13 @@ import type {ReactNode} from "react";
 import {useState} from "react";
 import {PLAYER_PERMISSIONS, PlayerPermission, supabaseCharacter} from "@/lib/supabase/db/character";
 
-// Each permission as the menu names it (fableUpdates2 task 55, decision 3)
+// Each permission as the menu names it (fableUpdates2 task 55, decision 3; "Send prompts", task 85)
 const LABELS: Record<PlayerPermission, string> = {
     delete: `Delete messages`,
     pin: `Pin messages`,
     canon: `Canon messages`,
     talking_stick: `Move talking stick`,
+    prompt: `Send prompts`,
 };
 
 type PermissionsMenuProps = {
@@ -15,15 +16,16 @@ type PermissionsMenuProps = {
     gameId: string;
     player: { id: string, name: string };
     permissions: PlayerPermission[]; // the player's permissions when the menu opened
+    last?: ReactNode;                // drawn after "Permissions": "Remove from game" (fableUpdates2 task 78)
 };
 
 // GM Tools' player menu for a seated player (fableUpdates2 task 55): the usual items, then "Permissions", which turns
 // the same menu into a second step, as Modify roll does (rollMenu.tsx): a switch for each permission, then "Make admin"
-// (all four) or "Remove admin" (takes all four). Every entry of the step is marked data-menu-keep-open, so its clicks
+// (all five, task 85) or "Remove admin" (takes all five). Every entry of the step is marked data-menu-keep-open, so its clicks
 // leave the menu open (contextMenuContext.tsx). A click saves at once; the switches change when the database has
 // saved it, and a refusal (toasted) leaves them as they were. The roster reloads by itself, but the menu was drawn
 // with the list it had when it opened, so it keeps its own copy.
-export default function PermissionsMenu({items, gameId, player, permissions}: PermissionsMenuProps) {
+export default function PermissionsMenu({items, gameId, player, permissions, last}: PermissionsMenuProps) {
     const [step, setStep] = useState<`first` | `permissions`>(`first`);
     const [current, setCurrent] = useState<PlayerPermission[]>(permissions);
     const [saving, setSaving] = useState(false);
@@ -43,6 +45,7 @@ export default function PermissionsMenu({items, gameId, player, permissions}: Pe
         return <>
             {items}
             <li className="btn btn-ghost btn-sm" data-menu-keep-open onClick={() => setStep(`permissions`)}>Permissions</li>
+            {last}
         </>;
     }
 

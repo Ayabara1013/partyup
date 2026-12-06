@@ -27,14 +27,15 @@ export const playerName = (game: unknown, id: string) => findAuthor(game, id)?.n
 // What a card needs to know about its prompt's players and the reader (fableUpdates2 task 28). single: one picked
 // player or a @char: (the card reads as it did before groups: "@P, roll Stealth"); otherwise a line per asked player,
 // or an open prompt. done: every asked player answered (open: someone claimed it), so no countdown runs. mine: the
-// reader is asked (open: any seated player while nobody has claimed it; never the GM); myAnswer: theirs, if any.
+// reader is asked (open: any seated player but a player prompter (task 85) while nobody has claimed it; never the GM);
+// myAnswer: theirs, if any.
 export function promptPeople(state: PromptState, game: PromptCardProps[`game`], userId: string | undefined, deleted: boolean) {
     const {target} = state.prompt;
     const single = target.kind === `char` || (target.kind === `players` && target.ids.length === 1);
     const done = state.open ? state.answers.size > 0 : state.asked.every((id) => state.answers.has(id));
     const seated = !!userId && (game.players ?? []).some((player) => player.id === userId);
     const mine = !!userId && !deleted
-        && (state.open ? seated && state.answers.size === 0 : state.asked.includes(userId));
+        && (state.open ? seated && userId !== state.by && state.answers.size === 0 : state.asked.includes(userId));
     const claimer = state.open ? [...state.answers.keys()][0] ?? null : null;
     return {single, done, mine, myAnswer: userId ? state.answers.get(userId) : undefined, claimer};
 }

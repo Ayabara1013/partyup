@@ -2,13 +2,15 @@ import {useMemo} from "react";
 import {createdMs} from "@/lib/supabase/util/msgArrayManipulation";
 import type {CachedMessage} from "@/lib/util/localStorage";
 import {
-    askedPlayers, AttackRoll, CountedRoll, hiddenDcNote, isRollCommand, needsRoster, PromptSeat, PromptState,
-    readPrompt, rollAsPlayer, rollNumbers, rollOutcome, TagSet, weaponOfRoll
+    askedPlayers, AttackRoll, CountedRoll, hiddenDcNote, isRollCommand, needsRoster, playerPromptRefusal, PromptSeat,
+    PromptState, readPrompt, rollAsPlayer, rollNumbers, rollOutcome, TagSet, weaponOfRoll
 } from "@/lib/assets/rollPrompts";
+import type {Prompt} from "@/lib/assets/rollPrompts";
 import type {RosterEntry} from "@/lib/supabase/db/character";
 
-// Each GM prompt's state for its card (whom it asks and the answers), read from every message of the game, and the
-// GM's hidden-DC notes, which the chat leaves out (chatWindow.tsx)
+// Each prompt's state for its card (whom it asks and the answers), read from every message of the game, and the GM's
+// hidden-DC notes, which the chat leaves out (chatWindow.tsx). A prompt is the GM's, or a player's the GM allowed
+// (fableUpdates2 task 85).
 export function usePromptStates(
     messages: CachedMessage[], game: { gmUid: string, players?: { id: string }[] }, roster: RosterEntry[],
     userId: string | undefined, tags: TagSet
@@ -51,6 +53,10 @@ export function usePromptStates(
     // prompt (GM-only, so only the GM's browser has it) gives that prompt its DC, and is left out of the chat (dcNotes;
     // shown once it is "Not sent", for its Retry). Outcomes are worked out after the whole chat is read, so the note's DC
     // applies to every roll.
+    // Task 85: a player's prompt (the database lets only a player the GM allowed send one) is read like the GM's,
+    // except one with what playerPromptRefusal names, which is a plain message; it never asks its prompter or the GM
+    // (picked players who are only those: a plain message), and the prompter can't claim their own open prompt. Their
+    // prompt message can still answer someone else's reply prompt.
     const {promptStates, dcNotes} = useMemo(() => {
         const states = new Map<string, PromptState>();
         const dcNotes = new Set<string>();
@@ -63,8 +69,9 @@ export function usePromptStates(
         const promptRolls = new Map<string, { roll: CountedRoll, state: PromptState }>();
         const inTime = (m: CachedMessage, deadline: number | null) => deadline === null || createdMs(m) <= deadline;
         // Whether the prompt asks this player: an open one only while nobody has claimed it, and only a seated player
-        const mayAnswer = (state: PromptState, playerId: string) =>
-            state.open ? state.answers.size === 0 && seated.has(playerId) : state.asked.includes(playerId);
+        const mayAnswer = (state: PromptState, playerId: string) => state.open
+            ? state.answers.size === 0 && seated.has(playerId) && playerId !== state.by
+            : state.asked.includes(playerId);
         // Each returns whether the roll counted
         const answer = (state: PromptState, m: CachedMessage, value: string) => {
             const playerId = m.playerId;
@@ -96,6 +103,34 @@ export function usePromptStates(
             promptRolls.set(m.id, {roll, state});
         };
         // A further roll of a player who has answered with a roll of their own, while repeat= allows it, in time
+        // A prompt's state, by the GM or a player (task 85); false when it has none (a plain message)
+        const addPrompt = (m: CachedMessage, prompt: Prompt): boolean => {
+            const by = m.playerId;
+            const byGm = by === game.gmUid;
+            const passive = !(`verb` in prompt) && !!prompt.passive;
+            if ((needsRoster(prompt.target) || passive) && !rosterReady) return false;
+            if (!(`verb` in prompt) && (prompt.visibility === `secret` || passive) && !Array.isArray(m.visibleTo)) return false;
+            const found = passive && prompt.target.kind === `open`
+                ? {ids: seats.map((seat) => seat.id), open: false}
+                : askedPlayers(prompt.target, byGm ? seats : seats.filter((seat) => seat.id !== by));
+            if (!found) return false;
+            const ids = byGm ? found.ids : found.ids.filter((id) => id !== by && id !== game.gmUid);
+            if (!byGm && prompt.target.kind === `players` && ids.length === 0) return false;
+            states.set(m.id, {
+                prompt, by, asked: ids, open: found.open, answers: new Map(), key: ``,
+                // An attack without a weapon: the reader picks from their own (task 37)
+                ...(!(`verb` in prompt) && prompt.attack && prompt.attack.weapon === null ? {weapons: myWeapons} : {}),
+                // A passive check's values (task 32): only Perception has one
+                ...(passive ? {
+                    passives: new Map(ids.map((id) => [id,
+                        !(`verb` in prompt) && prompt.passive === `perception` ? perceptions.get(id) ?? null : null])),
+                } : {}),
+            });
+            if (`verb` in prompt && prompt.verb === `reply` && !m.deleted && m.sendState !== `failed`) {
+                replyPrompts.push({id: m.id, at: createdMs(m)});
+            }
+            return true;
+        };
         const moreRoll = (state: PromptState, m: CachedMessage) => {
             if (`verb` in state.prompt || state.prompt.repeat <= 1 || !inTime(m, state.prompt.deadline)) return false;
             const count = state.rolls?.get(m.playerId)?.length ?? 0;
@@ -148,28 +183,12 @@ export function usePromptStates(
                     continue;
                 }
                 const prompt = readPrompt(m.messageText, m.createdAt, tags, m.promptTagId ?? null);
-                const passive = !!prompt && !(`verb` in prompt) && !!prompt.passive;
-                if (!prompt || ((needsRoster(prompt.target) || passive) && !rosterReady)) continue;
-                if (!(`verb` in prompt) && (prompt.visibility === `secret` || passive) && !Array.isArray(m.visibleTo)) continue;
-                const asked = passive && prompt.target.kind === `open`
-                    ? {ids: seats.map((seat) => seat.id), open: false}
-                    : askedPlayers(prompt.target, seats);
-                if (!asked) continue;
-                states.set(m.id, {
-                    prompt, asked: asked.ids, open: asked.open, answers: new Map(), key: ``,
-                    // An attack without a weapon: the reader picks from their own (task 37)
-                    ...(!(`verb` in prompt) && prompt.attack && prompt.attack.weapon === null ? {weapons: myWeapons} : {}),
-                    // A passive check's values (task 32): only Perception has one
-                    ...(passive ? {
-                        passives: new Map(asked.ids.map((id) => [id,
-                            !(`verb` in prompt) && prompt.passive === `perception` ? perceptions.get(id) ?? null : null])),
-                    } : {}),
-                });
-                if (`verb` in prompt && prompt.verb === `reply` && !m.deleted && m.sendState !== `failed`) {
-                    replyPrompts.push({id: m.id, at: createdMs(m)});
-                }
+                if (prompt) addPrompt(m, prompt);
                 continue;
             }
+            // A player's prompt (task 85); if it is one, it still goes on below, as their message
+            const playerPrompt = readPrompt(m.messageText, m.createdAt, tags, m.promptTagId ?? null);
+            if (playerPrompt && !playerPromptRefusal(playerPrompt)) addPrompt(m, playerPrompt);
             if (m.deleted || m.sendState === `failed`) continue;
 
             const state = m.replyTo ? states.get(m.replyTo) : undefined;

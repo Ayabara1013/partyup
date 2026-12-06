@@ -12,6 +12,15 @@ const supabaseAccount = {
             if (error) return null;
             return objectToCamel(data) as { id: string, name: string, imageUrl: string | null, chatColor: string | null };
         },
+        // Other people's names, pictures and chat colours, shaped like the game lists' members (fableUpdates2 task 78:
+        // removed players, and players seated after the play page loaded). Every signed-in user may read them
+        // (user_select_signed_in). At most 100; an empty list on an error.
+        people: async (ids: string[]) => {
+            if (ids.length === 0) return [];
+            const {data, error} = await supabase.from(`user`).select(`id,name,image_url,chat_color`).in(`id`, ids.slice(0, 100));
+            if (error) return [];
+            return objectToCamel(data ?? []) as { id: string, name: string, imageUrl: string | null, chatColor: string | null }[];
+        },
         // The signed-in user's own settings row (fableUpdates2 task 27): only its owner can read it (policy
         // user_settings_select_own). Null when there is none yet, undefined on an error.
         settings: async (userId: string) => {
@@ -19,6 +28,14 @@ const supabaseAccount = {
                 .eq(`user_id`, userId).maybeSingle();
             if (error) return undefined;
             return data ? objectToCamel(data) as { customCss: string, updatedAt: string } : null;
+        },
+        // The games whose chat links open without the warning (fableUpdates2 task 67; user_settings.trusted_link_games,
+        // read only by its owner). An empty list while there is no row, undefined on an error.
+        trustedLinkGames: async (userId: string): Promise<string[] | undefined> => {
+            const {data, error} = await supabase.from(`user_settings`).select(`trusted_link_games`)
+                .eq(`user_id`, userId).maybeSingle();
+            if (error) return undefined;
+            return (data?.trusted_link_games as string[] | undefined) ?? [];
         },
     },
     set: {
@@ -50,6 +67,19 @@ const supabaseAccount = {
             }
             return true;
         },
+        // Trusts a game's chat links, or stops (task 67). Reads the list again first, so a game trusted in another tab
+        // stays, then saves only that column (the theme isn't touched). The new list, or null when it couldn't be saved.
+        trustLinks: async (userId: string, gameId: string, on: boolean): Promise<string[] | null> => {
+            const current = await supabaseAccount.get.trustedLinkGames(userId);
+            if (current) {
+                const list = on ? [...current.filter((id) => id !== gameId), gameId] : current.filter((id) => id !== gameId);
+                const {error} = await supabase.from(`user_settings`)
+                    .upsert({user_id: userId, trusted_link_games: list}, {onConflict: `user_id`});
+                if (!error) return list;
+            }
+            toast.error(on ? `Could not trust this game's links.` : `Could not stop trusting this game's links.`);
+            return null;
+        },
     },
     live: {
         // Comes back by itself if the server closes it (openLive, fableUpdates2 task 38); onRejoined runs after a rejoin
@@ -72,6 +102,31 @@ const supabaseAccount = {
                 ),
             {onSubscribed: (again) => again && onRejoined?.()}
         ),
+        // A game's members' chat colours as they change (fableUpdates2 task 75): onChange with the member's id and new
+        // colour whenever their row is updated (in the app, only the colour can be), and with every member's colour on
+        // each join: the first, as the page's colours may come from game lists loaded earlier (a game opened from Your
+        // Games), and after a rejoin or a rebuild, as changes meanwhile are missed. A failed read changes nothing.
+        // Realtime takes at most 100 values in a filter's list; a game has its GM and its players.
+        colours: (gameId: string, userIds: string[], onChange: (colours: Map<string, string | null>) => void): LiveHandle => {
+            const ids = userIds.slice(0, 100);
+            const readAll = async () => {
+                const {data, error} = await supabase.from(`user`).select(`id,chat_color`).in(`id`, ids);
+                if (!error && data) onChange(new Map(data.map((row) => [row.id as string, (row.chat_color as string | null) ?? null])));
+            };
+            return openLive(() =>
+                    supabase
+                        .channel(`colours-${gameId}-${crypto.randomUUID()}`)
+                        .on(
+                            `postgres_changes`,
+                            {event: `UPDATE`, schema: `public`, table: `user`, filter: `id=in.(${ids.join(`,`)})`},
+                            (payload) => {
+                                const row = payload.new as { id?: string, chat_color?: string | null };
+                                if (row.id) onChange(new Map([[row.id, row.chat_color ?? null]]));
+                            }
+                        ),
+                {onSubscribed: () => void readAll()}
+            );
+        },
     },
 }
 export {supabaseAccount}

@@ -45,17 +45,17 @@ export default memo(function DiscoverGameCard({game, userId}: DiscoverGameCardPr
                     {game.premade &&
                       <span className="badge badge-ghost badge-sm game-tile__premade" title={game.premade}><span className="game-tile__premade-text">{game.premade}</span></span>}
                     {game.ageRestriction > 10 && <span className="badge badge-warning badge-outline badge-sm">{game.ageRestriction}+</span>}
+                    {/* A started game is listed too, and takes requests (fableUpdates2 task 77) */}
+                    {game.started && <span className="badge badge-success badge-outline badge-sm">In progress</span>}
                 </div>
                 <div className="discover-card__action">
                     {isGm ? <span className="badge badge-ghost">Your game</span>
                         : isPlayer ? <span className="badge badge-primary badge-outline">Joined</span>
-                            // Requests to a started game are refused by the database (only shows on invite links)
-                            : game.started ? <span className="badge badge-ghost">In progress</span>
-                                : openSeats === 0 ? <span className="badge badge-ghost">Full</span>
-                                    : requested ? <span className="badge badge-ghost">Request sent</span>
-                                        : <button className="btn btn-sm btn-primary" onClick={requestToJoin} disabled={sending}>
-                                            {sending ? <span className="loading loading-spinner loading-xs"/> : `Request to join`}
-                                        </button>}
+                            : openSeats === 0 ? <span className="badge badge-ghost">Full</span>
+                                : requested ? <span className="badge badge-ghost">Request sent</span>
+                                    : <button className="btn btn-sm btn-primary" onClick={requestToJoin} disabled={sending}>
+                                        {sending ? <span className="loading loading-spinner loading-xs"/> : `Request to join`}
+                                    </button>}
                 </div>
             </div>
 

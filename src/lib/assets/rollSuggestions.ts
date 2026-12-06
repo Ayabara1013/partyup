@@ -2,15 +2,19 @@
 // part of the roll at the cursor. A die lists its sizes, then keep highest / lowest. A "[" where a term goes lists your
 // character's stats, and right after a term the damage types: the roller reads a [tag] there as one and the other
 // (supabaseMemory/edgeFunctions/command_roll/parse_dice.ts), so each would fail in the other place. After one of your
-// skills and ":", its endings (another ability, another proficiency; task 30). Typing narrows each list; a word that
-// isn't in it is kept, and the list closes.
+// skills and ":", its endings (another ability, another proficiency; task 30). Without a character, the "[" lists the
+// system's stats greyed, still usable (task 83). Typing narrows each list; a word that isn't in it is kept, and the
+// list closes.
 import {ABILITIES, DND5E_SKILL_LABELS, PF2E_SKILL_LABELS} from "@/lib/character/options";
+import {UNARMED} from "@/lib/character/unarmed";
 import {PROF_WORDS} from "@/lib/assets/rollPrompts";
 import type {TagSet} from "@/lib/assets/rollPrompts";
 import type {PromptEntry} from "@/lib/assets/promptSuggestions";
 
 // What the list needs of your character (the roster's summary, character.ts): its system and its weapon names
 export type RollCharacter = { system: string, weapons: string[] };
+// Without a character (task 83): the game's system, and whether you're its GM (the GM's "as @Name" can use the stats)
+export type RollStandIn = { system: string, gm: boolean };
 
 export type RollStep = {
     title: string;
@@ -167,8 +171,21 @@ function endingsStep(part: string, typed: string, {system}: RollCharacter): Roll
     return items.length ? {title, part, items, auto: false} : null;
 }
 
+// Without a character (task 83): the system's stats and Unarmed, every one greyed and noted by who is rolling. The
+// roller refuses them for a roller without a character, but reads the named player's character for the GM's
+// "as @Name" (command_roll/index.ts rollerOf), which the line doesn't hold yet where its terms are typed. Fate and
+// Savage Worlds have none.
+function standInStep(part: string, typed: string, {system, gm}: RollStandIn): RollStep | null {
+    const note = gm ? `with as @Name` : `no character`;
+    const all = statEntries({system, weapons: [UNARMED]}).map((entry) => ({...entry, note, unavailable: true}));
+    const items = narrow(all, typed);
+    return items.length ? {title: `Stats`, part, items, auto: false} : null;
+}
+
 // part: from the "[" to the cursor; before: the roll before it
-function bracketStep(before: string, part: string, tags: TagSet, character: RollCharacter | null): RollStep | null {
+function bracketStep(
+    before: string, part: string, tags: TagSet, character: RollCharacter | null, standIn: RollStandIn | null,
+): RollStep | null {
     if (part.includes(`<@`)) return null; // a mention inside: not a tag
     const last = before.trimEnd().slice(-1);
     const typed = part.slice(1).trimStart().toLowerCase();
@@ -178,10 +195,10 @@ function bracketStep(before: string, part: string, tags: TagSet, character: Roll
         const items = narrow(damageEntries(tags), typed).slice(0, MAX_ROLL_OPTIONS);
         return items.length ? {title: `Damage type`, part, items, auto: false} : null;
     }
-    // Where a term goes (the roll's start, "+", "-", "("): your stats. Nothing for the GM or a player without a
-    // character (the roller refuses their tags), the GM's "as @Name" too (task 61 decisions 2 and 5).
+    // Where a term goes (the roll's start, "+", "-", "("): your stats; without a character (the GM, a player without
+    // one), the system's, greyed (task 83)
     if (last && !`+-(`.includes(last)) return null;
-    if (!character) return null;
+    if (!character) return standIn ? standInStep(part, typed, standIn) : null;
     if (typed.includes(`:`)) return endingsStep(part, part.slice(1), character);
     const items = narrow(statEntries(character), typed); // all of them: a weapon's damage is never cut off
     return items.length ? {title: `Your character`, part, items, auto: false} : null;
@@ -190,12 +207,17 @@ function bracketStep(before: string, part: string, tags: TagSet, character: Roll
 // ---------- The part at the cursor ----------
 
 // line: the message up to the cursor, mentions as <@id> (editorTools.offset.lineBeforeCursor). Null when this isn't a
-// "/roll" line past its command, the cursor isn't in a die or an open "[", or nothing fits.
-export function rollSuggestions(line: string, tags: TagSet, character: RollCharacter | null): RollStep | null {
+// "/roll" line past its command, the cursor isn't in a die or an open "[", or nothing fits. standIn: for the "[" list
+// when character is null (task 83).
+export function rollSuggestions(
+    line: string, tags: TagSet, character: RollCharacter | null, standIn: RollStandIn | null = null,
+): RollStep | null {
     const head = ROLL_HEAD_RE.exec(line);
     if (!head) return null;
     const rest = line.slice(head[0].length);
     const open = rest.lastIndexOf(`[`);
-    if (open >= 0 && rest.indexOf(`]`, open) < 0) return bracketStep(rest.slice(0, open), rest.slice(open), tags, character);
+    if (open >= 0 && rest.indexOf(`]`, open) < 0) {
+        return bracketStep(rest.slice(0, open), rest.slice(open), tags, character, standIn);
+    }
     return diceStep(rest);
 }

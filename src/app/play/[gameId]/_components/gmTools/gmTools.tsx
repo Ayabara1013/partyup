@@ -2,12 +2,19 @@ import type {FormEvent} from "react";
 import {MouseEvent, useEffect, useId, useState} from "react";
 import toast from "react-hot-toast";
 import {useContextMenuSetter} from "@/app/(context)/contextMenuContext";
+import {usePopupModal} from "@/app/(context)/popupModalContext";
+import {useAuthManager} from "@/app/(context)/authContext";
+import {findAuthor} from "@/app/play/[gameId]/_components/chat/message/messageUtil";
 import {supabaseInGame} from "@/lib/supabase/db/inGame";
 import {GraveCharacter, RosterEntry, supabaseCharacter} from "@/lib/supabase/db/character";
 import {menuPositionStyle} from "@/components/ui/menuPosition";
 import {SUBTLE_BUTTON} from "@/components/ui/buttonClasses";
 import type {TagNode, TagSet} from "@/lib/assets/rollPrompts";
 import TagEditor from "@/app/play/[gameId]/_components/gmTools/tagEditor";
+import EmoteEditor from "@/app/play/[gameId]/_components/gmTools/emoteEditor";
+import GmOptionDialog from "@/app/play/[gameId]/_components/gmTools/gmOptionDialog";
+import GmLibrary from "@/app/play/[gameId]/_components/gmTools/gmLibrary";
+import GmItems from "@/app/play/[gameId]/_components/gmTools/gmItems";
 import {AskKind, AskTarget, usePromptDialog} from "@/app/play/[gameId]/_components/gmTools/promptDialog";
 import PermissionsMenu from "@/app/play/[gameId]/_components/gmTools/permissionsMenu";
 import {
@@ -25,21 +32,33 @@ type GMToolsProps = {
     modifierUse: string | null; // the newest dice result that used a modifier: the Modifiers list reloads (task 35)
     tagNodes: TagNode[] | null; // the game's tag tree as read, for "Tags" (task 36); null until it has loaded
     onTagsChanged: () => void;  // the page reads the tree again after the GM changes a tag (task 36)
+    onRosterChanged: () => void; // the page reads the roster again: a removed seat's Realtime event may not arrive (task 78)
+    onViewSheet: (characterId: string, playerName: string) => void; // opens a character's sheet, with "Edit" (task 79)
 };
 
-// GM Tools' tabs (fableUpdates2 task 45): one shows at a time, General first whenever the page opens
-type GmTab = `general` | `display` | `other`;
+// GM Tools' tabs (fableUpdates2 task 45; Library since task 68, Items since task 82): one shows at a time, General
+// first whenever the page opens
+type GmTab = `general` | `display` | `other` | `library` | `items`;
 const GM_TABS: { id: GmTab, label: string }[] = [
     {id: `general`, label: `General`},
     {id: `display`, label: `Display`},
     {id: `other`, label: `Other`},
+    {id: `library`, label: `Library`},
+    {id: `items`, label: `Items`},
 ];
 
 export default function GMTools({
     game, settings, roster, graveyard, showDeleted, onShowDeletedChange, tags, modifierUse, tagNodes, onTagsChanged,
+    onRosterChanged, onViewSheet,
 }: GMToolsProps) {
-    const players: any[] = game.players ?? [];
+    // Players removed from this page (fableUpdates2 task 78): the page keeps the members it loaded, so GM Tools hides
+    // them itself while they have no seat (one who joins again and is seated shows again)
+    const [removedIds, setRemovedIds] = useState<string[]>([]);
+    const players: any[] = (game.players ?? []).filter((p: { id: string }) =>
+        !removedIds.includes(p.id) || roster.some((entry) => entry.userId === p.id));
     const setContextMenu = useContextMenuSetter();
+    const {showModal, hideModal, setTitle, setModalChildren} = usePopupModal();
+    const {updateGames} = useAuthManager();
     const openPrompt = usePromptDialog();
     const [tab, setTab] = useState<GmTab>(`general`);
     const tabsId = useId();
@@ -70,6 +89,8 @@ export default function GMTools({
             item(`stick`, hasTalkingStick ? `Take back talking stick` : `Give talking stick`,
                 () => supabaseInGame.set.talkingStick(game.id, hasTalkingStick ? `` : player.id)),
         ];
+        // The player's living character's sheet, where the GM can edit it (fableUpdates2 task 79)
+        if (character) options.push(item(`sheet`, `View sheet`, () => onViewSheet(character.id, player.name)));
         if (seat && !character) {
             options.push(seat.canCreateCharacter
                 ? item(`revoke`, `Revoke new character`, () => supabaseCharacter.set.allowNewCharacter(game.id, player.id, false))
@@ -87,15 +108,34 @@ export default function GMTools({
         const ask = (key: AskKind, label: string) => item(`ask-${key}`, label, () => openPrompt(game, tags, target, key));
         options.push(ask(`roll`, `Ask for a roll`), ask(`reply`, `Ask for a reply`), ask(`choice`, `Ask for a choice`));
 
-        // A seated player's menu ends in "Permissions", a second step (task 55, permissionsMenu.tsx). A new key per
-        // opening makes every opening start at the first level.
+        // A seated player's menu ends in "Permissions", a second step (task 55, permissionsMenu.tsx), then "Remove from
+        // game" (task 78), which asks first. A new key per opening makes every opening start at the first level.
         setContextMenu({
             clicked: true, style: menuPositionStyle(x, y),
             options: seat
                 ? <PermissionsMenu key={e.timeStamp} items={options} gameId={game.id} player={player}
-                                   permissions={seat.permissions}/>
+                                   permissions={seat.permissions}
+                                   last={item(`remove`, `Remove from game`, () => confirmRemove(player), `context-menu__danger`)}/>
                 : options,
         });
+    };
+
+    // Removing a player (fableUpdates2 task 78): the database clears a stick they hold, archives their character into
+    // the Graveyard, deletes their seat and tells them. Then the roster and the game lists are read again.
+    const removePlayer = async (player: { id: string, name: string }) => {
+        if (!await supabaseCharacter.set.removePlayer(game.id, player.id)) return false;
+        toast(`${player.name} was removed.`);
+        setRemovedIds((ids) => [...ids, player.id]);
+        hideModal();
+        onRosterChanged();
+        void updateGames();
+        return true;
+    };
+    const confirmRemove = (player: { id: string, name: string }) => {
+        setTitle(`Remove player`);
+        setModalChildren(<RemovePlayerConfirm key={`${player.id}-${Date.now()}`} gameName={game.name} player={player}
+                                              onCancel={hideModal} onRemove={() => removePlayer(player)}/>);
+        showModal();
     };
 
     // "Ask the party" (fableUpdates2 task 28): the prompt dialog for a roll or a choice, sent to @party (the seated
@@ -160,26 +200,83 @@ export default function GMTools({
 
               <div className="gm-tab" role="tabpanel" id={`${tabsId}-other`} aria-labelledby={`${tabsId}-other-tab`}
                    hidden={tab !== `other`}>
-                <ModifierControls game={game} players={players} roster={roster} modifierUse={modifierUse}/>
+                {/* One button per option, each opening it in a dialog (task 70, gmOptionDialog.tsx) */}
+                <div className="gm-options">
+                  <ModifierControls game={game} players={players} roster={roster} modifierUse={modifierUse}/>
 
-                <TagEditor gameId={game.id} nodes={tagNodes} onChanged={onTagsChanged}/>
+                  <TagEditor gameId={game.id} nodes={tagNodes} onChanged={onTagsChanged}/>
 
-                {graveyard.length > 0 &&
-                  <details className="gm-grave">
-                      <summary>Graveyard ({graveyard.length})</summary>
-                      <ul>
-                          {graveyard.map((c) =>
-                              <li key={c.id}>
-                                  <span className="gm-grave__name">{c.name}</span>
-                                  <span className="panel__hint"> · {players.find((p) => p.id === c.ownerUid)?.name ?? `former player`}</span>
-                              </li>)}
-                      </ul>
-                  </details>
-                }
+                  {/* The game's custom emotes (task 69), read from the play page's list (emotesContext.tsx) */}
+                  <EmoteEditor gameId={game.id}/>
+
+                  {/* Who can upload files into messages (task 71) */}
+                  <FileOptions gameId={game.id} playerUploads={!!settings.playerUploads}/>
+
+                  {graveyard.length > 0 &&
+                    <GmOptionDialog name="Graveyard" count={graveyard.length} className="gm-grave">
+                        <ul>
+                            {graveyard.map((c) =>
+                                <li key={c.id}>
+                                    <span className="gm-grave__name">{c.name}</span>
+                                    <span className="panel__hint"> · {findAuthor(game, c.ownerUid)?.name ?? `former player`}</span>
+                                    {/* A removed player's character can go to a seated player without one (task 78) */}
+                                    {c.removed && <GiveCharacter character={c} roster={roster}
+                                                                 nameOf={(id) => findAuthor(game, id)?.name ?? `New player`}/>}
+                                </li>)}
+                        </ul>
+                    </GmOptionDialog>
+                  }
+                </div>
+              </div>
+
+              <div className="gm-tab" role="tabpanel" id={`${tabsId}-library`} aria-labelledby={`${tabsId}-library-tab`}
+                   hidden={tab !== `library`}>
+                {/* The game's people and creatures, seen only by the GM (task 68, gmLibrary.tsx) unless shown to
+                    players as a card in the chat (task 73) */}
+                <GmLibrary gameId={game.id} gmUid={game.gmUid} players={players} system={game.system}
+                           active={tab === `library`}/>
+              </div>
+
+              <div className="gm-tab" role="tabpanel" id={`${tabsId}-items`} aria-labelledby={`${tabsId}-items-tab`}
+                   hidden={tab !== `items`}>
+                {/* The game's items, kept by the GM and given to characters (task 82, gmItems.tsx) */}
+                <GmItems gameId={game.id} system={game.system} roster={roster} players={players}
+                         active={tab === `items`}/>
               </div>
             </div>
         </section>
     )
+}
+
+// ---------- Files (fableUpdates2 task 71) ----------
+
+// "Players can upload files": off by default, so only the GM's paperclip shows. Saved at once; the switch shows the
+// value being saved, and then the saved one, until the game's settings come back on their channel with it (a failed
+// save goes back to the settings' value). It waits while a change saves.
+function FileOptions({gameId, playerUploads}: { gameId: string, playerUploads: boolean }) {
+    const [saving, setSaving] = useState(false);
+    const [pending, setPending] = useState<boolean | null>(null);
+    if (pending !== null && !saving && pending === playerUploads) setPending(null); // the settings caught up
+    const on = pending ?? playerUploads;
+    const change = async (value: boolean) => {
+        setSaving(true);
+        setPending(value);
+        if (!await supabaseInGame.set.playerUploads(gameId, value)) setPending(null);
+        setSaving(false);
+    };
+    return (
+        <GmOptionDialog name="Files" count={on ? `on` : `off`} className="gm-files">
+            <label className="gm-switch">
+                <span>Players can upload files</span>
+                <input type="checkbox" className="toggle toggle-primary toggle-sm" checked={on}
+                       disabled={saving} onChange={(e) => void change(e.target.checked)}/>
+            </label>
+            <p className="panel__hint">
+                You can always upload. Pictures and sounds, up to 5 MB each and 4 in a message, kept with the game; no
+                limit per game for now.
+            </p>
+        </GmOptionDialog>
+    );
 }
 
 // ---------- Modifiers (fableUpdates2 task 35) ----------
@@ -199,6 +296,54 @@ const PRESETS_5E: ModifierPreset[] = [
 
 type ModifierTarget = { id: string, label: string }; // a character: "Anna (Grog)"
 
+// The popup "Remove from game" opens (fableUpdates2 task 78): what removing does, then Cancel or Remove
+function RemovePlayerConfirm({gameName, player, onCancel, onRemove}: {
+    gameName: string, player: { id: string, name: string }, onCancel: () => void, onRemove: () => Promise<boolean>,
+}) {
+    const [busy, setBusy] = useState(false);
+    const remove = async () => {
+        setBusy(true);
+        if (!await onRemove()) setBusy(false); // a refusal is toasted; the popup stays
+    };
+    return (
+        <div className="gm-remove">
+            <p>Remove <strong>{player.name}</strong> from {gameName}? Their character goes to the Graveyard and their
+                messages stay. They can ask to join again.</p>
+            <div className="gm-remove__actions">
+                <button type="button" className="btn btn-ghost btn-sm" onClick={onCancel} disabled={busy}>Cancel</button>
+                <button type="button" className="btn btn-error btn-sm" onClick={() => void remove()} disabled={busy}>
+                    {busy ? <span className="loading loading-spinner loading-xs"/> : `Remove`}
+                </button>
+            </div>
+        </div>
+    );
+}
+
+// "Give to ..." on a removed player's character in the Graveyard (fableUpdates2 task 78): the seated players without
+// a living character; choosing one gives it to them (they become its owner). Nothing shows while there is none.
+function GiveCharacter({character, roster, nameOf}: {
+    character: GraveCharacter, roster: RosterEntry[], nameOf: (userId: string) => string,
+}) {
+    const [busy, setBusy] = useState(false);
+    const takers = roster.filter((entry) => !entry.character);
+    if (takers.length === 0) return null;
+    const give = async (userId: string) => {
+        setBusy(true);
+        if (await supabaseCharacter.set.giveCharacter(character.id, userId)) {
+            toast(`${character.name} was given to ${nameOf(userId)}.`);
+        }
+        setBusy(false);
+    };
+    return (
+        <select className="select select-bordered select-xs gm-grave__give" value="" disabled={busy}
+                aria-label={`Give ${character.name} to a player`}
+                onChange={(e) => e.target.value && void give(e.target.value)}>
+            <option value="">Give to ...</option>
+            {takers.map((entry) => <option key={entry.userId} value={entry.userId}>{nameOf(entry.userId)}</option>)}
+        </select>
+    );
+}
+
 type ModifierControlsProps = {
     game: { id: string, system?: string };
     players: { id: string, name: string }[];
@@ -208,7 +353,8 @@ type ModifierControlsProps = {
 
 // "Modifiers": the party's and each character's modifiers, and a form to add one. The roll function spends uses and
 // deletes a modifier on its last one, which Realtime can't report on a filtered channel (structure doc gotcha 9), so
-// the list loads again when opened, after the GM's changes, and when a new result used a modifier (modifierUse).
+// the list loads again when its dialog opens (task 70), after the GM's changes, and when a new result used a modifier
+// (modifierUse).
 function ModifierControls({game, players, roster, modifierUse}: ModifierControlsProps) {
     const [list, setList] = useState<TagModifier[] | null>(null);
     const [version, setVersion] = useState(0); // bumped to load again
@@ -242,13 +388,7 @@ function ModifierControls({game, players, roster, modifierUse}: ModifierControls
     };
 
     return (
-        <details className="gm-modifiers" onToggle={(e) => {
-            if (e.currentTarget.open) reload();
-        }}>
-            <summary>
-                Modifiers
-                <span className="gm-modifiers__count">{list ? list.length : `…`}</span>
-            </summary>
+        <GmOptionDialog name="Modifiers" count={list ? list.length : `…`} className="gm-modifiers" onOpen={reload}>
             {list && list.length === 0 && <p className="panel__hint">None. Bless, Guidance and the like go here.</p>}
             {groups.map((group) =>
                 <div key={group.characterId ?? `party`} className="gm-modifiers__group">
@@ -274,7 +414,7 @@ function ModifierControls({game, players, roster, modifierUse}: ModifierControls
                 </div>)}
             <ModifierForm gameId={game.id} presets={game.system === `dnd5e` ? PRESETS_5E : []} targets={targets}
                           onAdded={reload}/>
-        </details>
+        </GmOptionDialog>
     );
 }
 

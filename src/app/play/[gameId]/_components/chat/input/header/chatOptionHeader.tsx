@@ -1,9 +1,12 @@
 import {memo, useEffect, useRef} from "react";
+import EmoteImage from "@/components/ui/emoteImage";
 
 export type ChatOption = {
     name: string;
     value: string;
     note?: string; // a short hint after the name (the GM's /prompt steps, fableUpdates2 task 58)
+    image?: string; // a custom emote's picture, before its name (the ":" list, task 69)
+    unavailable?: boolean; // greyed, still picked like any other (a /roll's stats without a character, task 83)
 };
 
 type ChatOptionHeaderProps = {
@@ -40,10 +43,16 @@ function ChatOptionHeader({title, list, highlightIndex, onSelect}: ChatOptionHea
             {title && <div className="chat-options__title">{title}</div>}
             {list.map((item, i) =>
                 <button key={`${item.value}-${i}`} role="option" aria-selected={i === highlightIndex}
-                    className={`chat-options__item ${i === highlightIndex ? `chat-options__item--active` : ``}`}
+                    className={[
+                        `chat-options__item`,
+                        i === highlightIndex && `chat-options__item--active`,
+                        item.unavailable && `chat-options__item--unavailable`, // greyed (task 83)
+                    ].filter(Boolean).join(` `)}
                     // Keep focus in the editor while clicking an option
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => onSelect(i)}>
+                    {item.image && <EmoteImage name={item.name.replace(/^:|:$/g, ``)} url={item.image}
+                                               className="emote chat-options__image"/>}
                     {item.name}
                     {item.note && <span className="chat-options__note">{item.note}</span>}
                 </button>

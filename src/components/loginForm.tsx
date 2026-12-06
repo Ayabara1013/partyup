@@ -37,7 +37,7 @@ export function LoginForm({next}: { next: string }) {
             <header className="panel__bar">
                 <div className="panel__title">
                     <span className="panel__name">Sign in</span>
-                    <span className="panel__desc">to continue to PartyUp</span>
+                    <span className="panel__desc">to continue to Tavern</span>
                 </div>
             </header>
 

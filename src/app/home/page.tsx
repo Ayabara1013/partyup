@@ -82,7 +82,7 @@ function SignedOut() {
                     <p className="home__tagline">{allText.home.tagline}</p>
                     <Link href="/auth/login" className="btn btn-primary home__sign-in">{allText.home.signedOutButton}</Link>
                 </div>
-                <Image className="home__hero-image" src="/images/example-play-screens-mobile-1x.png" alt="PartyUp on a phone"
+                <Image className="home__hero-image" src="/images/example-play-screens-mobile-1x.png" alt="Tavern on a phone"
                        width={571} height={756} priority/>
             </section>
         </div>

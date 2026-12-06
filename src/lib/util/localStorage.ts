@@ -9,6 +9,7 @@ export type CachedMessage = {
     channel: ChatChannel[];
     createdAt: string;
     updatedAt: string;
+    gmHiddenUntil?: string | null; // a player's prompt hidden from the GM until then, and its replies (task 88)
     [key: string]: any;
 };
 
@@ -72,7 +73,8 @@ function normalizeMessage(m: any): CachedMessage {
 // these, in memory (useGameMessages) and in the saved copy.
 const SAVED_MESSAGE_FIELDS = [`id`, `channel`, `createdAt`, `updatedAt`, `editedAt`, `playerId`, `system`,
     `messageText`, `log`, `deleted`, `isPinned`, `replyTo`, `locked`, `tags`, `promptTagId`, `visibleTo`,
-    `reactions`] as const; // reactions: fableUpdates2 task 60 (a copy saved before reads as none)
+    `reactions`, `gmHiddenUntil`] as const; // reactions: fableUpdates2 task 60 (a copy saved before reads as none);
+                                            // gmHiddenUntil: task 88 (none before it)
 
 export function slimMessage(message: CachedMessage): CachedMessage {
     const saved: Record<string, unknown> = {};

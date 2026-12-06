@@ -22,6 +22,20 @@ import {useChatScroll} from "@/app/play/[gameId]/_components/chat/window/useChat
 // Consecutive messages from the same author within this window are grouped under one header.
 const GROUP_GAP_MS = 7 * 60 * 1000;
 
+// The viewer's own day of a time, as one number, to put a date divider where it changes (task 86); null when the time
+// can't be read
+function localDay(ms: number): number | null {
+    if (Number.isNaN(ms)) return null;
+    const date = new Date(ms);
+    return date.getFullYear() * 10000 + date.getMonth() * 100 + date.getDate();
+}
+
+// A date divider's words, in the viewer's language: "Monday 7 December 2026" (task 86)
+function dayLabel(message: CachedMessage): string {
+    const ms = createdMs(message);
+    return Number.isNaN(ms) ? `` : new Date(ms).toLocaleDateString([], {weekday: `long`, day: `numeric`, month: `long`, year: `numeric`});
+}
+
 const CHANNEL_DESCRIPTIONS: Record<string, string> = {
     canon: `The story so far`,
     turn: `In character, on your turn`,
@@ -59,6 +73,8 @@ export const ChatWindow = memo(function ChatWindow(
 
     // A pending reply is dropped while you can't talk here (talking stick moved, muted)
     const activeReply = canTalk ? replyTo : null;
+    // The paperclip (fableUpdates2 task 71): the GM always, a player while the GM lets players upload files
+    const canUpload = isGm || !!settings.playerUploads;
     const cancelReply = useCallback(() => setReplyTo(null), []);
 
     // What the GM let you do (fableUpdates2 task 55), for the message menus: Delete, Pin and Canon. Read through its
@@ -77,6 +93,10 @@ export const ChatWindow = memo(function ChatWindow(
         const [system, weapons] = JSON.parse(rollKey) as [string, string[]];
         return {system, weapons};
     }, [rollKey]);
+    // Whether that's known yet (task 83): the GM has no character; a player's is known once the roster holds their
+    // seat. Until then the chat box lists no greyed stats, so a player with a character never sees "no character"
+    // while it loads.
+    const characterKnown = isGm || roster.some((entry) => entry.userId === userId);
 
     // Story tags (fableUpdates2 task 19): the game's way and names. Read from the settings' text, so a settings change
     // that leaves them alone (the talking stick) keeps the same object and redraws no message.
@@ -112,6 +132,8 @@ export const ChatWindow = memo(function ChatWindow(
     // (shows a header). The original objects are kept so ChatMessage's memo can skip unchanged rows.
     // Each row also has its story tag as the way shows it, and a divider where that changes (task 19): above a tagged
     // row whose tag differs from the last tagged row before it. Untagged rows get none and don't end a stretch.
+    // And a date divider where the viewer's day changes (task 86): above a row whose day differs from the last row
+    // with a time before it, the chat's first row too. A row whose time can't be read gets none and doesn't end a day.
     // The GM's hidden-DC notes are not drawn (task 32: their DC is on the prompt's card).
     // A dice result whose /roll is drawn here is not a row: it is drawn inside the roll's row (task 43, attachedResults.ts),
     // so the new-message count and line, which count rows, count a roll once.
@@ -121,8 +143,9 @@ export const ChatWindow = memo(function ChatWindow(
         const {kept, results, attachedTo} = attachResults(messages.filter((m) =>
             m.channel.includes(name) && (showDeleted || !m.deleted) && !dcNotes.has(m.id)));
         const channelMessages = view ? kept.filter((m) => inView(m.tags, story.scheme, view)) : kept;
-        const out: { message: CachedMessage, header: boolean, storyTag: string, divider: boolean }[] = [];
+        const out: { message: CachedMessage, header: boolean, storyTag: string, divider: boolean, newDay: boolean }[] = [];
         let lastTag = ``;
+        let lastDay: number | null = null;
         // A GM's prompt is drawn without a header (chatMessage.tsx), so the message after one starts a new group
         for (let i = 0; i < channelMessages.length; i++) {
             const m = channelMessages[i];
@@ -131,10 +154,13 @@ export const ChatWindow = memo(function ChatWindow(
             const storyTag = storyLabel(m.tags, story.scheme);
             const divider = !!storyTag && storyTag !== lastTag;
             if (storyTag) lastTag = storyTag;
-            // The row under a divider starts a new group
+            const day = localDay(createdMs(m));
+            const newDay = day !== null && day !== lastDay;
+            if (day !== null) lastDay = day;
+            // The row under a divider (a story tag's or a date's) starts a new group
             const header = i === 0 || prev.playerId !== m.playerId || !!prev.system !== !!m.system
-                || gap > GROUP_GAP_MS || !!m.replyTo || promptStates.has(prev.id) || divider;
-            out.push({message: m, header, storyTag, divider});
+                || gap > GROUP_GAP_MS || !!m.replyTo || promptStates.has(prev.id) || divider || newDay;
+            out.push({message: m, header, storyTag, divider, newDay});
         }
         return {rows: out, results, attachedTo};
     }, [messages, name, showDeleted, promptStates, dcNotes, story.scheme, view]);
@@ -166,10 +192,13 @@ export const ChatWindow = memo(function ChatWindow(
             <div className={`chat-window__body`}>
                 <div className={`message-area chat-window__messages thin-scrollbar`} ref={messageAreaRef} onScroll={onScroll}>
                     {/* The first drawn row, and the row under the "New messages" line, always show their header; the
-                        first drawn row also shows its story tag divider when it has a tag */}
-                    {rows.slice(start).map(({message, header, storyTag, divider}, i) =>
-                        <Fragment key={message.id}>
+                        first drawn row also shows its date, and its story tag divider when it has a tag. In order:
+                        "New messages", the date, the story tag, the message (task 86) */}
+                    {rows.slice(start).map(({message, header, storyTag, divider, newDay}, i) => {
+                        const date = newDay || i === 0 ? dayLabel(message) : ``;
+                        return <Fragment key={message.id}>
                             {start + i === newLineIndex && <div className={`chat-window__new-line`}>New messages</div>}
+                            {date && <div className={`chat-window__date`}>{date}</div>}
                             {(divider || (i === 0 && !!storyTag)) && <div className={`chat-window__story`}>{storyTag}</div>}
                             <ChatMessage message={message} header={header || i === 0 || start + i === newLineIndex}
                                          game={game} userId={userId} channelName={name} canTalk={canTalk}
@@ -178,8 +207,8 @@ export const ChatWindow = memo(function ChatWindow(
                                          repliedMessage={message.replyTo ? messagesById.get(message.replyTo) : undefined}
                                          storyTag={storyTag} storyMenu={storyMenu} tags={tags}
                                          results={results.get(message.id)} permissions={permissions}/>
-                        </Fragment>
-                    )}
+                        </Fragment>;
+                    })}
                     <div ref={windowEnd}/>
                 </div>
 
@@ -191,7 +220,8 @@ export const ChatWindow = memo(function ChatWindow(
                     Canon, where they can never post. */}
                 {(name !== `canon` || isGm) &&
                   <ChatInput hidden={!canTalk} name={name} game={game} replyTo={activeReply} onCancelReply={cancelReply}
-                             userId={userId} onSend={send} tags={tags} character={rollCharacter}/>}
+                             userId={userId} onSend={send} tags={tags} character={rollCharacter}
+                             characterKnown={characterKnown} canUpload={canUpload} permissions={permissions}/>}
                 {!canTalk && <div className={`chat-window__notice`}>{notice}</div>}
             </div>
         </section>)

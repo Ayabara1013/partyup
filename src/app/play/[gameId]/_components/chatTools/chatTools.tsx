@@ -1,6 +1,8 @@
+import {useState} from "react";
 import toast from "react-hot-toast";
 import {usePopupModal} from "@/app/(context)/popupModalContext";
 import ChatColourPicker from "@/components/ui/chatColourPicker";
+import {useLinkTrust} from "@/app/play/[gameId]/_components/linkTrust";
 
 // A game's member as the game lists carry them (game.ts), with their chat colour (fableUpdates2 task 22)
 type Member = { id: string, chatColor?: string | null } | null | undefined;
@@ -35,6 +37,18 @@ export default function ChatTools({isGm, players, userId, create, view, reload}:
     async function clearLocalMessages() {
         await reload();
         toast.success(`Cleared local messages and reloaded chat.`);
+    }
+
+    // Whether this game's links open without the warning (fableUpdates2 task 67, linkTrust.tsx): a toggle, always shown
+    // on the play page; off until the trust is read. It waits while a change saves, so two quick clicks don't race.
+    const linkTrust = useLinkTrust();
+    const [savingTrust, setSavingTrust] = useState(false);
+    async function trustLinks(on: boolean) {
+        if (!linkTrust) return;
+        setSavingTrust(true);
+        const saved = await linkTrust.setTrusted(on);
+        setSavingTrust(false);
+        if (saved) toast.success(on ? `Links in this game open without asking.` : `Links in this game will ask before opening again.`);
     }
 
     return (
@@ -73,6 +87,16 @@ export default function ChatTools({isGm, players, userId, create, view, reload}:
                         title="Messages are cached in your browser. Clear them to re-download this game's chat.">
                     <span className="panel-action__title">Clear Local Messages</span>
                 </button>
+                {linkTrust &&
+                  <label className="panel-action soft-card"
+                         title={linkTrust.trusted
+                             ? `Links in this game open without a warning. Turn off to be asked again.`
+                             : `Links in this game ask before opening. Turn on to open them without asking.`}>
+                      <span className="panel-action__title">Trusted Links</span>
+                      <input type="checkbox" className="toggle toggle-primary toggle-sm" checked={linkTrust.trusted}
+                             disabled={savingTrust} onChange={(e) => void trustLinks(e.target.checked)}/>
+                  </label>
+                }
             </div>
         </section>
     );

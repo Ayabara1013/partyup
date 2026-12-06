@@ -14,7 +14,7 @@ const barlowCondensed = Barlow_Condensed({
 });
 
 export const metadata: Metadata = {
-    title: "PartyUp",
+    title: "Tavern",
     description: "Play how you want, when you want. No scheduling conflicts, ever again.",
 };
 

@@ -36,9 +36,9 @@ const supabaseGame = {
                     players: (game.players ?? []).map((p: any) => p.user),
                 }));
             },
-            // Open public games for Discover, newest first. With userId, each game also says whether
-            // that user already asked to join (one query, the request is embedded).
-            // One page of open games: {games, hasMore}, or null on an error
+            // Public games for Discover, started or not (fableUpdates2 task 77), newest first. With userId, each game
+            // also says whether that user already asked to join (one query, the request is embedded).
+            // One page of public games: {games, hasMore}, or null on an error
             publicGameList: async ({
                 systems, safetyChecks = [], hideAgeRestricted = false, sortBy = `time`, search = ``, userId,
                 premade = null, offset = 0, pageSize
@@ -54,12 +54,12 @@ const supabaseGame = {
                 pageSize: number;
             }) => {
                 let query = supabase.from(`game`)
-                    .select(`id,created_at,gm_uid,name,description,system,max_players,age_restriction,sc0,sc1,sc2,sc3,tags,premade,
+                    .select(`id,created_at,gm_uid,name,description,system,max_players,age_restriction,sc0,sc1,sc2,sc3,tags,premade,started,
                     gm:user!game_gm_id_fkey (id,name,image_url),
                     players:game_player!game_player_game_id_fkey (
                         user:user!game_player_user_id_fkey (id,name,image_url)),
                     myRequests:join_requests (user_id)`)
-                    .eq(`is_public`, true).eq(`started`, false)
+                    .eq(`is_public`, true)
                     .in(`system`, systems);
 
                 if (userId) query = query.eq(`myRequests.user_id`, userId);

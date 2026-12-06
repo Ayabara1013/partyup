@@ -4,6 +4,7 @@ import {PF2E_SKILL_ABILITIES} from "@/lib/assets/classes/characterSheet";
 import {ABILITIES, ABILITY_SHORT, PF2E_CLASSES, PF2E_PROFICIENCIES, PF2E_SKILL_LABELS} from "@/lib/character/options";
 import {DraftErrors, Pf2eDraft, pf2eSummary, signed} from "@/lib/character/build";
 import {capitalize} from "@/lib/util/strings";
+import AbilityStepper from "./abilityStepper";
 
 type Props = {
     draft: Pf2eDraft;
@@ -82,15 +83,19 @@ export default function Pf2eFields({draft, set, errors}: Props) {
             <section className="character-form__section">
                 <h3 className="character-form__heading">Attribute modifiers</h3>
                 <div className="ability-grid">
+                    {/* A <div>, not a <label>: a label would point at the first button (task 80); the select has its name */}
                     {ABILITIES.map(({key, label, short}) =>
-                        <label key={key} className={`ability-box soft-card ${key === draft.keyAttribute ? `ability-box--key` : ``}`} title={label}>
+                        <div key={key} className={`ability-box soft-card ${key === draft.keyAttribute ? `ability-box--key` : ``}`} title={label}>
                             <span className="ability-box__label">{short}</span>
-                            <select className="ability-box__input" value={draft.attributes[key]}
-                                    onChange={(e) => set({attributes: {...draft.attributes, [key]: Number(e.target.value)}})}>
-                                {MODIFIERS.map((m) => <option key={m} value={m}>{signed(m)}</option>)}
-                            </select>
+                            <AbilityStepper label={label} value={draft.attributes[key]} min={MODIFIERS[0]} max={MODIFIERS[MODIFIERS.length - 1]}
+                                            onChange={(modifier) => set({attributes: {...draft.attributes, [key]: modifier}})}>
+                                <select className="ability-box__input" value={draft.attributes[key]} aria-label={label}
+                                        onChange={(e) => set({attributes: {...draft.attributes, [key]: Number(e.target.value)}})}>
+                                    {MODIFIERS.map((m) => <option key={m} value={m}>{signed(m)}</option>)}
+                                </select>
+                            </AbilityStepper>
                             <span className="ability-box__mod">{key === draft.keyAttribute ? `key` : ` `}</span>
-                        </label>
+                        </div>
                     )}
                 </div>
                 <p className="panel__hint">Final modifiers after ancestry, background, class and free boosts. A new character usually tops out at +4.</p>

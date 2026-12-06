@@ -7,7 +7,7 @@ import {type LiveHandle, openLive} from "@/lib/supabase/util/liveChannel";
 
 // The message columns the chat reads (useGameMessages trims realtime rows to the same fields)
 const MESSAGE_COLUMNS = `id, created_at, updated_at, edited_at, player_id, channel, message_text, log, system,
-    deleted, is_pinned, reply_to, locked, tags, prompt_tag_id, visible_to, reactions`;
+    deleted, is_pinned, reply_to, locked, tags, prompt_tag_id, visible_to, reactions, gm_hidden_until`;
 
 // Pages are read until one comes back empty, so a lower "Max rows" setting (1000 on 2026-11-12) still works
 const MESSAGE_PAGE_SIZE = 1000;
@@ -23,27 +23,40 @@ type MessageHandlers = {
 export const messageChannels = (channel: string): ChatChannel[] =>
     channel === `canon` ? [`canon`, `turn`] : [channel as ChatChannel];
 
+// The game's messages whose `column` (a timestamp) is at or after `since` (every message when null), in that order.
+// Pages by (column, id): rows written by one statement share an updated_at, and the id keeps paging moving.
+// Timestamps go back exactly as the server sent them (microseconds). Null if any page fails.
+async function messagesFrom(gameId: string, column: `updated_at` | `gm_hidden_until`, since: string | null) {
+    const rows: Record<string, string>[] = [];
+    let last: Record<string, string> | null = null;
+    for (; ;) {
+        let query = supabase.from(`game_chat_messages`).select(MESSAGE_COLUMNS).eq(`game_id`, gameId);
+        if (last) {
+            query = query.or(`${column}.gt."${last[column]}",and(${column}.eq."${last[column]}",id.gt.${last.id})`);
+        } else if (since) {
+            query = query.gte(column, since);
+        }
+        const {data, error} = await query.order(column).order(`id`).limit(MESSAGE_PAGE_SIZE);
+        if (error) return null;
+        if (!data?.length) return rows;
+        rows.push(...(data as unknown as Record<string, string>[]));
+        last = rows[rows.length - 1];
+    }
+}
+
 const supabaseInGame = {
     get: {
-        // Every message of the game changed at or after `since` (all of them when null), oldest change first.
-        // Pages by (updated_at, id): rows written by one statement share an updated_at, and the id keeps paging moving.
-        // Timestamps go back exactly as the server sent them (microseconds). Returns null if any page fails.
+        // Every message of the game changed at or after `since` (all of them when null), oldest change first; then,
+        // after a `since`, the rows whose hiding from the GM ended at or after it (fableUpdates2 task 88): the end
+        // writes nothing, so their updated_at stays when they were sent. The read rule lets the GM have only those
+        // whose time has passed, so the next catch-up still covers the others; their readers get them again, merged
+        // by id. Null if any page fails.
         messagesSince: async (gameId: string, since: string | null): Promise<CachedMessage[] | null> => {
-            const rows: unknown[] = [];
-            let last: { updated_at: string; id: string } | null = null;
-            for (; ;) {
-                let query = supabase.from(`game_chat_messages`).select(MESSAGE_COLUMNS).eq(`game_id`, gameId);
-                if (last) {
-                    query = query.or(`updated_at.gt."${last.updated_at}",and(updated_at.eq."${last.updated_at}",id.gt.${last.id})`);
-                } else if (since) {
-                    query = query.gte(`updated_at`, since);
-                }
-                const {data, error} = await query.order(`updated_at`).order(`id`).limit(MESSAGE_PAGE_SIZE);
-                if (error) return null;
-                if (!data?.length) return objectToCamel(rows) as CachedMessage[];
-                rows.push(...data);
-                last = data[data.length - 1];
-            }
+            const changed = await messagesFrom(gameId, `updated_at`, since);
+            if (!changed) return null;
+            const shown = since ? await messagesFrom(gameId, `gm_hidden_until`, since) : [];
+            if (!shown) return null;
+            return objectToCamel([...changed, ...shown]) as CachedMessage[];
         },
         // null when the row can't be read (the page offers a retry)
         settings: async (gameId: string) => {
@@ -99,7 +112,8 @@ const supabaseInGame = {
         // The saved row (the columns the chat reads), or null on an error. `id`: chosen by the caller, so the sender's
         // pending copy and the saved row are the same message (useGameMessages.ts, fableUpdates2 task 23).
         // `promptTagId`: a GM's roll prompt's tag (prompt_tag_id, fableUpdates2 task 33; only the GM may send one).
-        // `visibleTo`: who besides the GM may read it (visible_to, task 32; `[]` the GM only; only the GM may send one).
+        // `visibleTo`: who besides the GM may read it (visible_to, task 32; `[]` the GM only; only the GM may send one,
+        // and a player with their prompt hidden from the GM: them and the players it asks, task 88).
         addMessage: async (gameId: string, messageText: string, userId: string, channel: string, promptInfo: any = null, replyTo: string | null = null, id?: string, promptTagId: string | null = null, visibleTo: string[] | null = null): Promise<CachedMessage | null> => {
             const {data, error} = await supabase.from(`game_chat_messages`).insert([objectToSnake({
                 ...(id && {id}),
@@ -131,6 +145,13 @@ const supabaseInGame = {
             const {error} = await supabase.from(`game_settings`)
                 .update({story_tags: storyTags}).eq(`game_id`, gameId).select(`game_id`).single();
             if (error) toast.error(`Could not save the story tags.`);
+            return !error;
+        },
+        // The GM's "Players can upload files" (fableUpdates2 task 71; the bucket's upload rule reads it). False on an error.
+        playerUploads: async (gameId: string, on: boolean) => {
+            const {error} = await supabase.from(`game_settings`)
+                .update({player_uploads: on}).eq(`game_id`, gameId).select(`game_id`).single();
+            if (error) toast.error(`Could not change who can upload files.`);
             return !error;
         },
         // Adds your reaction with this emoji, or takes it back (fableUpdates2 task 60): the database function checks

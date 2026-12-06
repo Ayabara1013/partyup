@@ -6,6 +6,7 @@ export type BadgeElementData = {
     featureType?: string;
     label?: string;
     value?: string; // what getEditorStringValue writes for this badge, e.g. <@userId>
+    image?: string; // a custom emote's picture (featureType "emote", value <:name:id>; fableUpdates2 task 69)
     children: Descendant[];
 };
 

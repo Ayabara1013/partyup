@@ -261,6 +261,37 @@
     &:focus {
       border-color: oklch(var(--p));
     }
+
+    // The browser's own number arrows are hidden: the − and + buttons replace them (fableUpdates2 task 80)
+    &[type="number"] {
+      appearance: textfield;
+      -moz-appearance: textfield;
+
+      &::-webkit-inner-spin-button,
+      &::-webkit-outer-spin-button {
+        -webkit-appearance: none;
+        margin: 0;
+      }
+    }
+  }
+
+  // − and + either side of the field, always shown (fableUpdates2 task 80, abilityStepper.tsx): the field takes the
+  // room between the buttons, its number a little smaller so two digits fit at six boxes across
+  &__stepper {
+    display: flex;
+    align-items: center;
+    gap: 0.125rem;
+    width: 100%;
+
+    > .ability-box__input {
+      flex: 1 1 auto;
+      min-width: 0;
+      font-size: 1.25rem;
+    }
+  }
+
+  &__step {
+    flex: none;
   }
 
   &__mod {
@@ -373,5 +404,44 @@
   &__damage,
   &__notes {
     grid-column: 1 / -1;
+  }
+}
+
+// An item the character holds (fableUpdates2 task 82): the name (and __quantity, "×2") and Equipped, then its line
+// (kind, price, weight or Bulk, a weapon's damage) and the description for players
+.sheet-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.125rem 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+
+  &__name {
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+
+  &__quantity {
+    font-weight: 400;
+    opacity: 0.75;
+  }
+
+  &__equipped {
+    @apply text-primary;
+    grid-column: 2;
+    grid-row: 1;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-align: right;
+  }
+
+  &__line,
+  &__text {
+    grid-column: 1 / -1;
+    overflow-wrap: anywhere;
+  }
+
+  &__text {
+    white-space: pre-wrap;
   }
 }

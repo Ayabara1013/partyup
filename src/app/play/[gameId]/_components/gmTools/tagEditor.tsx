@@ -3,6 +3,7 @@ import {useState} from "react";
 import toast from "react-hot-toast";
 import type {TagNode} from "@/lib/assets/rollPrompts";
 import {supabaseTags} from "@/lib/supabase/db/tags";
+import GmOptionDialog from "@/app/play/[gameId]/_components/gmTools/gmOptionDialog";
 
 // GM Tools' "Tags" (fableUpdates2 task 36): the game's own tags (homebrew) and a form to add one. The GM puts a tag under
 // a pack or homebrew node, names it, may give it other names, a core node it maps to and a formula; renames it (the old
@@ -68,11 +69,7 @@ export default function TagEditor({gameId, nodes, onChanged}: TagEditorProps) {
     };
 
     return (
-        <details className="gm-tags">
-            <summary>
-                Tags
-                <span className="gm-tags__count">{nodes ? live : `…`}</span>
-            </summary>
+        <GmOptionDialog name="Tags" count={nodes ? live : `…`} className="gm-tags">
             {!nodes && <p className="panel__hint">The tag tree hasn&apos;t loaded.</p>}
             {nodes && listed.length === 0 &&
               <p className="panel__hint">None yet. A tag added here is asked for like the pack&apos;s.</p>}
@@ -113,7 +110,7 @@ export default function TagEditor({gameId, nodes, onChanged}: TagEditorProps) {
                   })}
               </ul>}
             {nodes && <TagForm gameId={gameId} nodes={nodes} onAdded={onChanged}/>}
-        </details>
+        </GmOptionDialog>
     );
 }
 

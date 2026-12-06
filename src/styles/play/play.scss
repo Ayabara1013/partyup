@@ -315,7 +315,33 @@
   }
 }
 
-// GM Tools: the Graveyard list of dead characters
+// GM Tools, Other tab (fableUpdates2 task 70): one button per option (Modifiers, Tags, Emotes, Graveyard), each opening
+// it in a dialog (gmOptionDialog.tsx). __button: a btn with subtle-button; __count: the option's count, after its name
+.gm-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+
+  &__count {
+    font-weight: 400;
+    opacity: 0.75;
+  }
+}
+
+// An Other tab option's dialog (task 70), on DaisyUI's modal with the app's popup's look (popup-modal). It stays in the
+// page when closed so its forms are kept; DaisyUI draws a closed <dialog class="modal"> as an invisible grid, so it is
+// hidden too, and its fields can't be reached with Tab. __box: the modal-box, wider than DaisyUI's 32rem for the forms
+.gm-dialog {
+  &:not([open]) {
+    visibility: hidden;
+  }
+
+  &__box {
+    max-width: 40rem;
+  }
+}
+
+// GM Tools: the Graveyard list of dead characters, and of removed players' characters (fableUpdates2 task 78)
 .gm-grave {
   margin-top: 0.25rem;
   font-size: 0.875rem;
@@ -325,10 +351,9 @@
     font-weight: 600;
   }
 
-  summary {
-    cursor: pointer;
-    font-weight: 600;
-    opacity: 0.75;
+  // "Give to ..." on a removed player's character (task 78)
+  &__give {
+    margin-left: 0.5rem;
   }
 
   ul {
@@ -340,22 +365,23 @@
   }
 }
 
+// GM Tools: the popup "Remove from game" opens (fableUpdates2 task 78): what removing does, then Cancel and Remove
+.gm-remove {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+
+  &__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+  }
+}
+
 // GM Tools: Modifiers (fableUpdates2 task 35), the party's and each character's modifiers and the form to add one
 .gm-modifiers {
   margin-top: 0.5rem;
   font-size: 0.875rem;
-
-  summary {
-    cursor: pointer;
-    font-weight: 600;
-    opacity: 0.75;
-  }
-
-  // How many, after "Modifiers"
-  &__count {
-    margin-left: 0.5rem;
-    font-weight: 400;
-  }
 
   .panel__hint {
     margin-top: 0.25rem;
@@ -422,18 +448,6 @@
 .gm-tags {
   margin-top: 0.5rem;
   font-size: 0.875rem;
-
-  summary {
-    cursor: pointer;
-    font-weight: 600;
-    opacity: 0.75;
-  }
-
-  // How many live ones, after "Tags"
-  &__count {
-    margin-left: 0.5rem;
-    font-weight: 400;
-  }
 
   .panel__hint {
     margin-top: 0.25rem;
@@ -508,6 +522,491 @@
 
   &__add {
     flex-shrink: 0;
+  }
+}
+
+// GM Tools: Emotes (fableUpdates2 task 69, emoteEditor.tsx), the game's custom emotes and the form to add one; laid
+// out as Tags above
+.gm-emotes {
+  margin-top: 0.5rem;
+  font-size: 0.875rem;
+
+  .panel__hint {
+    margin-top: 0.25rem;
+  }
+
+  &__list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    margin-top: 0.375rem;
+  }
+
+  // One emote: its picture, its :name: (or the rename field), then its buttons or the delete question
+  &__item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  // Larger than in a message
+  &__image {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+
+  &__name {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.75rem;
+  }
+
+  // Renaming in place: the field and Save / Cancel
+  &__rename {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+
+    .field__input {
+      width: 12rem;
+      max-width: 100%;
+    }
+  }
+
+  // "Delete :name:? …" with Delete / Cancel
+  &__confirm {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+  }
+
+  &__form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+
+    .field {
+      flex: 1 1 8rem;
+      min-width: 0;
+    }
+  }
+
+  &__file {
+    width: 100%;
+  }
+
+  &__add {
+    flex-shrink: 0;
+  }
+}
+
+// GM Tools, Library tab (fableUpdates2 task 68, gmLibrary.tsx): the GM's people and creatures. __bar: the search field
+// (__search) and "New entry"; __grid: the entries as blocks (__block, a button, short enough for GM Tools' small panel):
+// __picture (a small square, the picture over __initial, the name's first letter) beside __name over __stats
+// ("AC 15 · HP 27")
+.gm-library {
+  font-size: 0.875rem;
+
+  .panel__hint {
+    margin-top: 0.5rem;
+  }
+
+  &__bar {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  // As tall as the small button beside it
+  &__search {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0.25rem 0.625rem;
+  }
+
+  &__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+  }
+
+  &__block {
+    display: grid;
+    grid-template-columns: 2.75rem minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    align-items: center;
+    column-gap: 0.5rem;
+    min-width: 0;
+    padding: 0.375rem;
+    border-radius: 0.5rem;
+    border: 1px solid oklch(var(--nc) / 0.15);
+    background-color: oklch(var(--nc) / 0.04);
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.15s, background-color 0.15s;
+
+    &:hover {
+      border-color: oklch(var(--p) / 0.6);
+      background-color: oklch(var(--nc) / 0.08);
+    }
+
+    &:focus-visible {
+      outline: 2px solid oklch(var(--p));
+      outline-offset: 1px;
+    }
+  }
+
+  // The picture covers the initial; without one (or when it can't load) the initial shows
+  &__picture {
+    position: relative;
+    grid-row: 1 / span 2;
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    overflow: hidden;
+    border-radius: 0.375rem;
+    background-color: oklch(var(--nc) / 0.08);
+
+    img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+  }
+
+  &__initial {
+    font-size: 1.125rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    opacity: 0.4;
+  }
+
+  &__name {
+    align-self: end;
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    // Without stats, the name sits in the middle
+    &:last-child {
+      grid-row: 1 / span 2;
+      align-self: center;
+    }
+  }
+
+  &__stats {
+    align-self: start;
+    overflow: hidden;
+    font-size: 0.75rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    opacity: 0.75;
+  }
+
+  // "Shown" after the stats: the entry is shown to players (task 73)
+  &__shown {
+    font-weight: 700;
+    color: oklch(var(--in));
+  }
+}
+
+// The library's popup (task 68, libraryEntryDialog.tsx), in a gm-dialog box: __title, __picture (at most 16rem tall;
+// 6rem in the form), __stats (a grid of __stat, each a __label over its value; the form's short fields too), __text (a
+// long field or the notes, line breaks kept), __actions (Edit, Copy, Delete; Save, Cancel), __confirm (the delete
+// question), __form (the edit form), __picture-field (the current picture, the link and the upload). Task 73: __shown
+// (who sees it, Show, Take back), __show (the Show step: a __choice per tick box, the chat, Show and Cancel)
+.library-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  font-size: 0.875rem;
+
+  // Clear of the ✕
+  &__title {
+    padding-right: 2rem;
+    overflow-wrap: anywhere;
+  }
+
+  &__picture {
+    display: block;
+    align-self: flex-start;
+    max-width: 100%;
+    max-height: 16rem;
+    border-radius: 0.5rem;
+    object-fit: contain;
+  }
+
+  &__stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+    gap: 0.5rem 0.75rem;
+  }
+
+  &__stat {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  &__label {
+    font-size: 0.6875rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    opacity: 0.65;
+  }
+
+  &__text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  &__actions,
+  &__confirm {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  &__form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  &__picture-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+
+    .library-entry__picture {
+      max-height: 6rem;
+    }
+
+    .panel__hint {
+      margin: 0;
+    }
+  }
+
+  &__shown {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid oklch(var(--bc) / 0.1);
+  }
+
+  &__show {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+
+    legend {
+      padding: 0;
+      margin-bottom: 0.5rem;
+    }
+
+    .panel__hint {
+      margin: 0;
+    }
+  }
+
+  &__choice {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    cursor: pointer;
+  }
+}
+
+// GM Tools, Items tab (fableUpdates2 task 82, gmItems.tsx): the game's items. __bar: the search field (__search) and
+// "New item"; __list: the items as rows (__row, a button): __name over __line ("Weapon · 15 gp · held by 2")
+.gm-items {
+  font-size: 0.875rem;
+
+  .panel__hint {
+    margin-top: 0.5rem;
+  }
+
+  &__bar {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  // As tall as the small button beside it
+  &__search {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0.25rem 0.625rem;
+  }
+
+  &__list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    margin-top: 0.5rem;
+  }
+
+  &__row {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 0.375rem 0.5rem;
+    border-radius: 0.5rem;
+    border: 1px solid oklch(var(--nc) / 0.15);
+    background-color: oklch(var(--nc) / 0.04);
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.15s, background-color 0.15s;
+
+    &:hover {
+      border-color: oklch(var(--p) / 0.6);
+      background-color: oklch(var(--nc) / 0.08);
+    }
+
+    &:focus-visible {
+      outline: 2px solid oklch(var(--p));
+      outline-offset: 1px;
+    }
+  }
+
+  &__name {
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__line {
+    overflow: hidden;
+    font-size: 0.75rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    opacity: 0.75;
+  }
+}
+
+// An item's popup (task 82, itemDialog.tsx), in a gm-dialog box: __title, __line (its kind and numbers), __text (the
+// description, line breaks kept), __section ("Held by": a __holder per character, its __who, __count (−, the count, +),
+// a __choice (Equipped) and "Take back"), __give (__give-to, a character; __quantity; Give), __actions (Edit, Delete;
+// Save, Cancel), __confirm (the delete question), __form (the edit form) with __fields (the system's fields)
+.item-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  font-size: 0.875rem;
+
+  // Clear of the ✕
+  &__title {
+    padding-right: 2rem;
+    overflow-wrap: anywhere;
+  }
+
+  &__line {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+    opacity: 0.85;
+  }
+
+  &__text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  &__section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid oklch(var(--bc) / 0.1);
+
+    .panel__hint {
+      margin: 0;
+    }
+  }
+
+  &__holder {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+  }
+
+  &__who {
+    flex: 1 1 8rem;
+    min-width: 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  &__count {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__choice {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    cursor: pointer;
+  }
+
+  &__give {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.5rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid oklch(var(--bc) / 0.1);
+  }
+
+  &__give-to {
+    flex: 1 1 10rem;
+    min-width: 0;
+  }
+
+  &__quantity {
+    width: 5rem;
+  }
+
+  &__actions,
+  &__confirm {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  &__form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  &__fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+    gap: 0.5rem 0.75rem;
   }
 }
 

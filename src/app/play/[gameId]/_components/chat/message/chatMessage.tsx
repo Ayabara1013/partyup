@@ -4,7 +4,12 @@ import {PlayerCardTrigger} from "@/app/play/[gameId]/_components/player/playerCa
 import ChatMessageEditor from "@/app/play/[gameId]/_components/chat/message/chatMessageEditor";
 import Avatar from "@/components/ui/avatar";
 import type {StoryMenuInfo} from "@/app/play/[gameId]/_components/chat/message/storyTagMenu";
-import {authorName, findAuthor, formatDiscordTime, gameMembers, mentionToken} from "@/app/play/[gameId]/_components/chat/message/messageUtil";
+import {authorName, findAuthor, formatDiscordTime, gameMembers, isBigEmoteText, marksShown, mentionToken, visibilityLabel} from "@/app/play/[gameId]/_components/chat/message/messageUtil";
+import {useGameEmotes} from "@/app/play/[gameId]/_components/emotesContext";
+import MessageEmbeds from "@/app/play/[gameId]/_components/chat/message/messageEmbeds";
+import {isLinkOnly} from "@/lib/util/links";
+import {findEntries, withoutEntries} from "@/lib/supabase/util/libraryCards";
+import {LibraryCards} from "@/app/play/[gameId]/_components/libraryCards";
 import type {Prompt, PromptState, TagSet} from "@/lib/assets/rollPrompts";
 import type {CachedMessage} from "@/lib/util/localStorage";
 import type {PlayerPermission} from "@/lib/supabase/db/character";
@@ -24,7 +29,8 @@ export type ChatMessageProps = {
     userId: string | undefined;
     channelName: string;
     canTalk: boolean;
-    promptState?: PromptState; // a GM's prompt: whom it asks and their answers (chatWindow.tsx); drawn as its card
+    promptState?: PromptState; // a prompt (the GM's, or a player's, task 85): whom it asks and their answers
+                               // (chatWindow.tsx); drawn as its card
     repliedMessage?: any;
     onReply: (message: any) => void;
     onJump: (messageId: string) => void; // the chat window's scroll-to-message (draws earlier rows if needed)
@@ -100,10 +106,14 @@ export const ChatMessage = memo(function ChatMessage(
 
     const isGm = game.gmUid === userId;
     const isAuthor = !message.system && !!userId && message.playerId === userId;
-    // A row only some members read (visible_to, fableUpdates2 task 32): the app only sends GM-only ones, so only the GM
-    // has them; marked "GM ONLY"
-    const gmOnly = Array.isArray(message.visibleTo);
-    const gmOnlyTag = gmOnly ? <span className="msg__tag msg__tag--gm-only">GM ONLY</span> : null;
+    // A row only some members read (visible_to, fableUpdates2 task 32): "GM ONLY" when no player reads it; a library
+    // card shown to chosen players (task 73) reads "Shown to Anna, Tony" for the GM, and has no label for its players;
+    // a player's prompt hidden from the GM and its replies (task 88) read "Hidden from the GM until …" for their
+    // players until then. Prompt cards show it in their first line.
+    const visibility = visibilityLabel(message, game, isGm);
+    const gmOnlyTag = visibility
+        ? <span className={`msg__tag ${visibility.gmOnly ? `msg__tag--gm-only` : `msg__tag--shown`}`}>{visibility.text}</span>
+        : null;
     // What a theme can tell apart on a row (fableUpdates2/design/css-classes.md): present (empty) when true,
     // absent otherwise. All of it follows the message (id + updatedAt) and userId, which propsEqual compares.
     const rowData = {
@@ -126,8 +136,9 @@ export const ChatMessage = memo(function ChatMessage(
     const sendState: `pending` | `failed` | undefined = message.sendState;
     const sendClass = sendState ? `msg--${sendState}` : ``;
     const sendStatus = <SendStatus message={message} onRetry={onRetry} onDiscard={onDiscard}/>;
-    // The message's reactions (fableUpdates2 task 60): under its text and dice lines, before its attached results; under
-    // a prompt's card. They follow the message (a reaction bumps updatedAt, which propsEqual compares).
+    // The message's reactions (fableUpdates2 task 60): the last thing in its row, under its text, dice lines and
+    // attached results (task 74); under a prompt's card. They follow the message (a reaction bumps updatedAt, which
+    // propsEqual compares).
     const reactionChips = <ReactionChips messageId={message.id} reactions={message.reactions} game={game} userId={userId}
                                          disabled={!!message.deleted}/>;
 
@@ -166,12 +177,12 @@ export const ChatMessage = memo(function ChatMessage(
                     ? <ChatMessageEditor message={message} game={game} onClose={() => setEditing(false)}/>
                     : <MessageBody message={message} members={members} gmOnly={gmOnlyTag}/>}
                 <DiceLines log={message.log}/>
-                {reactionChips}
                 {/* A /roll message's dice results, each a panel inside this row (fableUpdates2 task 43) */}
                 {results?.map((result) =>
                     <AttachedResult key={result.id} result={result} game={game} userId={userId} channelName={channelName}
                                     canTalk={canTalk} storyMenu={storyMenu} tags={tags} onReply={onReply}
                                     permissions={permissions}/>)}
+                {reactionChips}
                 {sendStatus}
             </div>
         </div>
@@ -210,18 +221,36 @@ function MessageHeader({authorId, system, name, time, timeTitle}: {
     );
 }
 
-// The message's text, then "(edited)", the lock, DELETED and GM ONLY when they apply
+// The message's text, then "(edited)", the lock, DELETED and GM ONLY (or "Shown to …") when they apply; under it, its
+// pictures and sounds, then its library cards (task 73)
 function MessageBody({message, members, gmOnly}: {
     message: ChatMessageProps[`message`], members: ReturnType<typeof gameMembers>, gmOnly: ReactNode,
 }) {
+    // Only one to five emotes: drawn at three times the size (task 66). A custom emote the game no longer has counts as
+    // text once the game's emotes have loaded.
+    const {byId, loaded} = useGameEmotes();
+    const text = message.messageText ?? ``;
+    const big = !message.deleted && isBigEmoteText(text, loaded ? (id) => byId.has(id) : undefined);
+    // Only library cards (task 73): no text line. Otherwise, without its cards, only a link to a picture or a sound:
+    // only the picture or player (task 67)
+    const rest = withoutEntries(text);
+    const cardsOnly = rest.trim() === `` && findEntries(text).length > 0;
+    const linkOnly = !cardsOnly && isLinkOnly(rest);
+    // A /roll message is drawn without markdown (task 72)
+    const plain = !marksShown(message);
     return (
-        <div className="msg__body">
-            <ChatMessageRenderer messageText={message.messageText} players={members}/>
-            {message.editedAt && <span className="msg__edited">(edited)</span>}
-            {message.locked && <span className="msg__locked" title="Locked">🔒</span>}
-            {message.deleted && <span className="msg__tag msg__tag--deleted">DELETED</span>}
-            {gmOnly}
-        </div>
+        <>
+            <div className={`msg__body ${big ? `msg__body--emoji` : ``}`}>
+                {!linkOnly && !cardsOnly && <ChatMessageRenderer messageText={message.messageText} players={members} plain={plain}/>}
+                {message.editedAt && <span className="msg__edited">(edited)</span>}
+                {message.locked && <span className="msg__locked" title="Locked">🔒</span>}
+                {message.deleted && <span className="msg__tag msg__tag--deleted">DELETED</span>}
+                {gmOnly}
+            </div>
+            {/* Outside .msg__body, whose last div is drawn inline so "(edited)" follows the text */}
+            <MessageEmbeds text={text} linkOnly={linkOnly} plain={plain}/>
+            <LibraryCards text={text}/>
+        </>
     );
 }
 

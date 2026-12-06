@@ -42,6 +42,6 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 /supabaseMemory/
-/fableUpdate/
-/fableUpdates2/
+/tasks/
+/takeover/
 /.claude/

@@ -6,6 +6,9 @@ import {DND5E_SKILL_ABILITIES, PF2E_SKILL_ABILITIES} from "@/lib/assets/classes/
 import {ABILITIES, ABILITY_SHORT, DND5E_SKILL_LABELS, PF2E_SKILL_LABELS} from "@/lib/character/options";
 import {signed} from "@/lib/character/build";
 import {capitalize} from "@/lib/util/strings";
+import {getsUnarmed, UNARMED, unarmedAttack} from "@/lib/character/unarmed";
+import {itemFields, itemLine} from "@/lib/assets/itemFields";
+import type {HeldItem} from "@/lib/supabase/db/items";
 
 // The summary strip's props (summaryStrip.tsx)
 export type StripView = { title: string, subtitle: string, stats: [string, string][], saves: [string, string][] };
@@ -15,12 +18,17 @@ export type AbilityItem = { ability: Ability, label: string, short: string, valu
 // A save, Perception or skill: its total and training, like the creator's skill rows
 export type CheckRow = { name: string, ability: string, total: string, training: string, trained: boolean };
 export type AttackRow = { name: string, bonus: string, damage: string, notes: string };
+// An item the character holds (fableUpdates2 task 82): "×2" (empty for one), its line, the description for players
+export type ItemRow = {
+    id: string, name: string, quantity: string, equipped: boolean, line: string, description: string,
+};
 
 export type SheetSection =
     | { kind: `values`, heading: string, items: ValueItem[], long?: boolean } // long: Personality and Story text
     | { kind: `abilities`, heading: string, items: AbilityItem[] }
     | { kind: `checks`, heading: string, rows: CheckRow[] }
-    | { kind: `attacks`, heading: string, items: AttackRow[] };
+    | { kind: `attacks`, heading: string, items: AttackRow[] }
+    | { kind: `items`, heading: string, items: ItemRow[] };
 
 export type SheetView = { systemLabel: string, strip: StripView, sections: SheetSection[] };
 
@@ -72,6 +80,26 @@ function optional(heading: string, items: ValueItem[]): SheetSection[] {
 
 const attacks = (heading: string, items: AttackRow[]): SheetSection[] => items.length ? [{kind: `attacks`, heading, items}] : [];
 
+// Every character's Unarmed, after the sheet's weapons, unless the sheet lists its own (fableUpdates2 task 81)
+function unarmedRow(system: string, s: Json, weapons: unknown[]): AttackRow[] {
+    if (!getsUnarmed(system, weapons.map((w) => text(obj(w).name)))) return [];
+    const {bonus, damage} = unarmedAttack(system, s);
+    return [{name: UNARMED, bonus: showSigned(bonus), damage: damage ?? DASH, notes: `Every character has it (not stored on the sheet)`}];
+}
+
+// The game's items the character holds (fableUpdates2 task 82), read from character_items and game_items with the
+// sheet; no section when it holds none
+function heldItems(system: string, held: HeldItem[]): SheetSection[] {
+    if (held.length === 0) return [];
+    const fields = itemFields(system);
+    return [{
+        kind: `items`, heading: `Items`, items: held.map(({id, quantity, equipped, item}) => ({
+            id, name: item.name, quantity: quantity > 1 ? `×${quantity}` : ``, equipped,
+            line: itemLine(fields, item.kind, item.details), description: item.description,
+        })),
+    }];
+}
+
 const story = (s: Json) => optional(`Story`, [
     {label: `Appearance`, value: text(obj(s.biography).appearance)},
     {label: `Backstory`, value: text(obj(s.biography).backstory)},
@@ -86,7 +114,7 @@ function dnd5eCheck(name: string, ability: string, check: unknown): CheckRow {
     return {name, ability, total: showSigned(total(check)), training: DND5E_TRAINING[training] ?? DASH, trained: training in DND5E_TRAINING};
 }
 
-function dnd5eView(s: Json): SheetView {
+function dnd5eView(s: Json, held: HeldItem[]): SheetView {
     const classes = list(s.classes).map(obj).filter((k) => text(k.name));
     const level = classes.reduce((sum, k) => sum + (num(k.level) ?? 0), 0);
     const classLine = classes.map((k) => `${text(k.name)} ${num(k.level) ?? ``}`.trim()).join(` / `);
@@ -142,10 +170,11 @@ function dnd5eView(s: Json): SheetView {
                     {label: `Hit dice`, value: orDash(hitDice)},
                 ],
             },
-            ...attacks(`Attacks`, list(s.attacks).map(obj).map((a) => ({
+            ...attacks(`Attacks`, [...list(s.attacks).map(obj).map((a) => ({
                 name: orDash(text(a.name)), bonus: showSigned(total(a.attackBonus)), damage: damage(a.damage),
                 notes: [text(a.range), names(a.properties), text(a.notes)].filter(Boolean).join(` · `),
-            }))),
+            })), ...unarmedRow(`dnd5e`, s, list(s.attacks))]),
+            ...heldItems(`dnd5e`, held),
             ...optional(`Personality`, [
                 {label: `Personality traits`, value: text(s.personalityTraits)},
                 {label: `Ideals`, value: text(s.ideals)},
@@ -170,7 +199,7 @@ function pf2eCheck(name: string, ability: string, stat: unknown): CheckRow {
     return {name, ability, total: showSigned(total(stat)), training: rank ? capitalize(rank) : DASH, trained: !!rank && rank !== `untrained`};
 }
 
-function pf2eView(s: Json): SheetView {
+function pf2eView(s: Json, held: HeldItem[]): SheetView {
     const level = num(s.level);
     const pfClass = obj(s.class);
     const className = text(pfClass.name);
@@ -231,11 +260,12 @@ function pf2eView(s: Json): SheetView {
                     {label: `Hit points`, value: hitPoints(s.hitPoints)},
                 ],
             },
-            ...attacks(`Strikes`, list(s.strikes).map(obj).map((a) => ({
+            ...attacks(`Strikes`, [...list(s.strikes).map(obj).map((a) => ({
                 name: orDash(text(a.name)), bonus: showSigned(total(a.attack)), damage: damage(a.damage),
                 notes: [a.kind === `ranged` ? `Ranged` : a.kind === `melee` ? `Melee` : ``, text(a.range), names(a.traits),
                     text(a.notes)].filter(Boolean).join(` · `),
-            }))),
+            })), ...unarmedRow(`pf2e`, s, list(s.strikes))]),
+            ...heldItems(`pf2e`, held),
             ...story(s),
         ],
     };
@@ -243,14 +273,15 @@ function pf2eView(s: Json): SheetView {
 
 // ---------- Any sheet ----------
 
-export function sheetView(sheet: unknown): SheetView {
+// `held`: the game's items the character holds (fableUpdates2 task 82)
+export function sheetView(sheet: unknown, held: HeldItem[] = []): SheetView {
     const s = obj(sheet);
-    if (s.system === `dnd5e`) return dnd5eView(s);
-    if (s.system === `pf2e`) return pf2eView(s);
+    if (s.system === `dnd5e`) return dnd5eView(s, held);
+    if (s.system === `pf2e`) return pf2eView(s, held);
     // A system the app doesn't know: its name, the shared basics and story
     return {
         systemLabel: text(s.system),
         strip: {title: text(s.name), subtitle: DASH, stats: [[`Hit points`, hitPoints(s.hitPoints)], [`Speed`, speed(s.movement)]], saves: []},
-        sections: [basics(s), ...story(s)],
+        sections: [basics(s), ...heldItems(text(s.system), held), ...story(s)],
     };
 }

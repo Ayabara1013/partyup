@@ -2,11 +2,15 @@
 
 import {Fragment, useEffect, useRef, useState} from "react";
 import ChatMessageRenderer from "@/app/play/[gameId]/_components/chat/message/chatMessageRenderer";
+import MessageEmbeds from "@/app/play/[gameId]/_components/chat/message/messageEmbeds";
+import {isLinkOnly} from "@/lib/util/links";
+import {findEntries, withoutEntries} from "@/lib/supabase/util/libraryCards";
+import {LibraryCards} from "@/app/play/[gameId]/_components/libraryCards";
 import {supabaseInGame} from "@/lib/supabase/db/inGame";
 import Avatar from "@/components/ui/avatar";
 import {summarizeDiceLog} from "@/lib/supabase/util/diceLog";
 import {
-    authorName, findAuthor, formatDiscordTime, gameMembers
+    authorName, findAuthor, formatDiscordTime, gameMembers, marksShown, visibilityLabel
 } from "@/app/play/[gameId]/_components/chat/message/messageUtil";
 import {groupPinned, StoryScheme} from "@/lib/supabase/util/storyTags";
 import type {CachedMessage} from "@/lib/util/localStorage";
@@ -49,7 +53,7 @@ export default function PinnedChatMessages({pinned, results, game, isGm, canPin,
     }, [open]);
 
     const card = (message: CachedMessage) =>
-        <PinnedCard key={message.id} message={message} game={game}
+        <PinnedCard key={message.id} message={message} game={game} isGm={isGm}
                     canUnpin={isGm || (canPin && message.playerId !== game.gmUid)}
                     results={results.get(message.id)?.filter((result) => !result.deleted)}
                     onJump={() => {
@@ -87,14 +91,25 @@ export default function PinnedChatMessages({pinned, results, game, isGm, canPin,
 }
 
 // canUnpin: the GM, or a player the GM let pin, on a message that isn't the GM's (the database's rule, task 55)
-function PinnedCard({message, game, canUnpin, results, onJump}: {
-    message: any, game: any, canUnpin: boolean, results?: CachedMessage[], onJump: () => void
+function PinnedCard({message, game, isGm, canUnpin, results, onJump}: {
+    message: any, game: any, isGm: boolean, canUnpin: boolean, results?: CachedMessage[], onJump: () => void
 }) {
     const name = authorName(message, game);
     // A dice result: the plain System avatar the chat shows, and its dice lines under the text
     const avatarUrl = message.system ? null : findAuthor(game, message.playerId)?.imageUrl;
     const dice = message.system ? summarizeDiceLog(message.log) : null;
     const time = message.createdAt ? formatDiscordTime(new Date(message.createdAt)) : ``;
+    // Its pictures and sounds, small (task 67); only those for a message that is just one such link. Its library cards,
+    // small (task 73); only those for a message of only cards.
+    const text = message.messageText ?? ``;
+    const rest = withoutEntries(text);
+    const cardsOnly = rest.trim() === `` && findEntries(text).length > 0;
+    const linkOnly = !cardsOnly && isLinkOnly(rest);
+    // A /roll message or a dice result is drawn without markdown (task 72)
+    const plain = !marksShown(message);
+    // "GM ONLY", or "Shown to …" for the GM on a card shown to chosen players (visible_to, tasks 32 and 73), or
+    // "Hidden from the GM until …" for the players of a prompt hidden from the GM (task 88)
+    const visibility = visibilityLabel(message, game, isGm);
 
     return (
         <div className="pinned__card">
@@ -105,13 +120,18 @@ function PinnedCard({message, game, canUnpin, results, onJump}: {
             <div className="pinned__content">
                 <div className="msg__header">
                     <span className="msg__name">{name}</span>
-                    {/* A GM-only row (visible_to, fableUpdates2 task 32): only the GM has it */}
-                    {Array.isArray(message.visibleTo) && <span className="msg__tag msg__tag--gm-only">GM ONLY</span>}
+                    {visibility &&
+                      <span className={`msg__tag ${visibility.gmOnly ? `msg__tag--gm-only` : `msg__tag--shown`}`}>
+                          {visibility.text}
+                      </span>}
                     <time className="msg__time">{time}</time>
                 </div>
                 <div className="msg__body">
-                    <ChatMessageRenderer messageText={message.messageText} players={gameMembers(game)}/>
+                    {!linkOnly && !cardsOnly &&
+                      <ChatMessageRenderer messageText={message.messageText} players={gameMembers(game)} plain={plain}/>}
                 </div>
+                <MessageEmbeds text={text} small linkOnly={linkOnly} plain={plain}/>
+                <LibraryCards text={text} small/>
                 {dice && (dice.error
                     ? <div className="msg__dice msg__dice--error">{dice.error}</div>
                     : <div className="msg__dice">

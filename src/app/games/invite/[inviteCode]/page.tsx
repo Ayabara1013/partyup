@@ -42,7 +42,7 @@ export default function InvitePage({params}: PageProps) {
                 <header className="panel__bar">
                     <div className="panel__title">
                         <span className="panel__name">You&apos;re invited</span>
-                        <span className="panel__desc">to a game on PartyUp</span>
+                        <span className="panel__desc">to a game on Tavern</span>
                     </div>
                 </header>
 

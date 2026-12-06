@@ -9,6 +9,7 @@ import {ABILITY_SHORT, SIZES} from "@/lib/character/options";
 import {
     buildDnd5eSheet, buildPf2eSheet, Dnd5eDraft, dnd5eSummary, Pf2eDraft, pf2eSummary, SharedDraft, signed, validateDraft,
 } from "@/lib/character/build";
+import {applyDraft, dnd5eDraftFromSheet, pf2eDraftFromSheet} from "@/lib/character/edit";
 import Dnd5eFields from "./dnd5eFields";
 import Pf2eFields from "./pf2eFields";
 import SummaryStrip from "./summaryStrip";
@@ -41,16 +42,19 @@ const newPf2eDraft = (): Pf2eDraft => ({
 
 type CharacterFormProps = {
     system: CharacterSystem;
-    gameName: string;
+    gameName: string; // the line under the title starts with it (the sheet view passes the player's name, task 79)
     playerName: string;
     onClose: () => void;
     onSubmit: (sheet: CharacterSheet) => Promise<boolean>;
+    sheet?: CharacterSheet; // a saved sheet to edit (fableUpdates2 task 79); without it the form creates a character
 };
 
-// Character creator, in the app's popup on the play page, which opens it (fableUpdates2 task 53)
-export default function CharacterForm({system, gameName, playerName, onClose, onSubmit}: CharacterFormProps) {
-    const [dnd, setDnd] = useState<Dnd5eDraft>(newDnd5eDraft);
-    const [pf, setPf] = useState<Pf2eDraft>(newPf2eDraft);
+// Character creator, in the app's popup on the play page, which opens it (fableUpdates2 task 53). With a saved sheet
+// it edits that sheet instead (task 79, from the sheet view): the form starts from the sheet, and Save writes the
+// form into it, keeping the rest of the sheet (edit.ts).
+export default function CharacterForm({system, gameName, playerName, onClose, onSubmit, sheet}: CharacterFormProps) {
+    const [dnd, setDnd] = useState<Dnd5eDraft>(() => sheet?.system === `dnd5e` ? dnd5eDraftFromSheet(sheet) : newDnd5eDraft());
+    const [pf, setPf] = useState<Pf2eDraft>(() => sheet?.system === `pf2e` ? pf2eDraftFromSheet(sheet) : newPf2eDraft());
     const [submitted, setSubmitted] = useState(false);
     const [saving, setSaving] = useState(false);
 
@@ -66,16 +70,21 @@ export default function CharacterForm({system, gameName, playerName, onClose, on
         setSubmitted(true);
         if (Object.keys(errors).length > 0 || saving) return;
 
-        const id = crypto.randomUUID();
-        const sheet = system === `dnd5e` ? buildDnd5eSheet(dnd, id, playerName) : buildPf2eSheet(pf, id, playerName);
+        let built: CharacterSheet;
+        if (sheet) {
+            built = applyDraft(sheet, draft);
+        } else {
+            const id = crypto.randomUUID();
+            built = system === `dnd5e` ? buildDnd5eSheet(dnd, id, playerName) : buildPf2eSheet(pf, id, playerName);
+        }
         setSaving(true);
-        if (!await onSubmit(sheet)) setSaving(false); // on success the popup closes
+        if (!await onSubmit(built)) setSaving(false); // on success the popup closes (an edit goes back to the sheet)
     };
 
     // The popup gives the title and ✕ (fableUpdates2 task 53); the line under the title, the body (the summary strip,
     // then the sections) and the buttons are here
     return (
-        <form className="character-form" onSubmit={submit} noValidate aria-label="Create a character">
+        <form className="character-form" onSubmit={submit} noValidate aria-label={sheet ? `Edit a character` : `Create a character`}>
             <p className="panel__desc character-form__desc">{gameName} · {SYSTEM_LABELS[system]}</p>
 
             <div className="panel__body character-form__body">
@@ -122,7 +131,7 @@ export default function CharacterForm({system, gameName, playerName, onClose, on
                 <button type="button" className={SUBTLE_BUTTON} onClick={onClose}
                         disabled={saving}>Cancel</button>
                 <button type="submit" className="btn btn-sm btn-primary" disabled={saving}>
-                    {saving ? <span className="loading loading-spinner loading-xs"/> : `Create character`}
+                    {saving ? <span className="loading loading-spinner loading-xs"/> : sheet ? `Save changes` : `Create character`}
                 </button>
             </footer>
         </form>

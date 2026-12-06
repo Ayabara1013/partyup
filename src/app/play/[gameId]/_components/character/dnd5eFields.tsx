@@ -4,6 +4,7 @@ import {DND5E_SKILL_ABILITIES} from "@/lib/assets/classes/characterSheet";
 import {ABILITIES, ABILITY_SHORT, DND5E_ALIGNMENTS, DND5E_CLASSES, DND5E_SKILL_LABELS, DND5E_STANDARD_ARRAY} from "@/lib/character/options";
 import {Dnd5eDraft, DraftErrors, dnd5eSummary, signed} from "@/lib/character/build";
 import {SUBTLE_BUTTON_XS} from "@/components/ui/buttonClasses";
+import AbilityStepper from "./abilityStepper";
 
 type Props = {
     draft: Dnd5eDraft;
@@ -73,14 +74,19 @@ export default function Dnd5eFields({draft, set, errors}: Props) {
                     </div>
                 </div>
                 <div className="ability-grid">
+                    {/* A <div>, not a <label>: a label would point at the first button (task 80); the input has its name */}
                     {ABILITIES.map(({key, label, short}) =>
-                        <label key={key} className="ability-box" title={label}>
+                        <div key={key} className="ability-box" title={label}>
                             <span className="ability-box__label">{short}</span>
-                            <input className="ability-box__input" type="number" min={1} max={30} inputMode="numeric"
-                                   value={Number.isFinite(draft.scores[key]) ? draft.scores[key] : ``}
-                                   onChange={(e) => set({scores: {...draft.scores, [key]: e.target.valueAsNumber}})}/>
+                            <AbilityStepper label={label} value={draft.scores[key]} min={1} max={30} blank={10}
+                                            onChange={(score) => set({scores: {...draft.scores, [key]: score}})}>
+                                <input className="ability-box__input" type="number" min={1} max={30} inputMode="numeric"
+                                       aria-label={label}
+                                       value={Number.isFinite(draft.scores[key]) ? draft.scores[key] : ``}
+                                       onChange={(e) => set({scores: {...draft.scores, [key]: e.target.valueAsNumber}})}/>
+                            </AbilityStepper>
                             <span className="ability-box__mod">{Number.isFinite(summary.mods[key]) ? signed(summary.mods[key]) : `—`}</span>
-                        </label>
+                        </div>
                     )}
                 </div>
                 {errors.abilities && <span className="field__error">{errors.abilities}</span>}

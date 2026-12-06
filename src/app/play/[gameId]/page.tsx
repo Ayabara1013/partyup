@@ -31,6 +31,14 @@ import {readStory, STORY_OFF, storyNames, storyViews} from "@/lib/supabase/util/
 import {supabaseTags} from "@/lib/supabase/db/tags";
 import {codeTags, treeTags} from "@/lib/assets/rollPrompts";
 import type {TagNode} from "@/lib/assets/rollPrompts";
+import {supabaseEmotes} from "@/lib/supabase/db/emotes";
+import {customReactionId, EMOTE_TOKEN_RE} from "@/lib/supabase/util/emotes";
+import type {Emote} from "@/lib/supabase/util/emotes";
+import {GameEmotesContext} from "@/app/play/[gameId]/_components/emotesContext";
+import type {GameEmotes} from "@/app/play/[gameId]/_components/emotesContext";
+import {LinkTrustProvider} from "@/app/play/[gameId]/_components/linkTrust";
+import {MessageFilesProvider} from "@/app/play/[gameId]/_components/messageFiles";
+import {LibraryCardsProvider} from "@/app/play/[gameId]/_components/libraryCards";
 
 // Systems the character creator supports
 const CHARACTER_SYSTEMS: CharacterSystem[] = [`dnd5e`, `pf2e`];
@@ -97,6 +105,22 @@ type WithMembers = { gm?: Member, players?: Member[] };
 const memberColours = (game: WithMembers): string =>
     [game.gm, ...(game.players ?? [])].map((m) => `${m?.id}:${m?.chatColor ?? ``}`).join(`,`);
 
+// The game with the given members' chat colours (fableUpdates2 task 75); nothing else changes
+const withColours = <T extends WithMembers>(game: T, colours: Map<string, string | null>): T =>
+    withReloadedColours(game, {players: [...colours].map(([id, chatColor]) => ({id, chatColor}))});
+
+// The members' ids, as one string: whose rows the colour channel listens to (fableUpdates2 task 75)
+const memberIdList = (game: WithMembers): string =>
+    [game.gm, ...(game.players ?? [])].flatMap((m) => m?.id ? [m.id] : []).join(`,`);
+
+// The ids the page needs a name for that aren't among the members it loaded (fableUpdates2 task 78): the game's
+// removed players (their old messages keep their names) and players seated since the page loaded. One sorted string.
+const otherPeopleIds = (game: WithMembers & { removedPlayers?: string[] | null }, roster: { userId: string }[]): string => {
+    const members = new Set(memberIdList(game).split(`,`));
+    const ids = new Set([...(game.removedPlayers ?? []), ...roster.map((entry) => entry.userId)]);
+    return [...ids].filter((id) => id && !members.has(id)).sort().join(`,`);
+};
+
 // The game with its members' chat colours taken from a reloaded copy of it; nothing else changes
 function withReloadedColours<T extends WithMembers>(game: T, reloaded: WithMembers): T {
     const colours = new Map([reloaded.gm, ...(reloaded.players ?? [])].map((m) => [m?.id, m?.chatColor ?? null]));
@@ -116,6 +140,24 @@ function readTagTree(gameId: string, set: (tree: { gameId: string, nodes: TagNod
     };
 }
 
+// The same emotes, in the same order: a read that changed nothing keeps the list the chats already have
+const sameEmotes = (a: Emote[], b: Emote[]) =>
+    a.length === b.length && a.every((e, i) => e.id === b[i].id && e.name === b[i].name && e.url === b[i].url);
+
+// Reads a game's custom emotes into state (fableUpdates2 task 69), as readTagTree reads the tags: the function returned
+// drops a read still under way, and a failed read keeps what was there
+function readEmotes(gameId: string, set: (update: (prev: EmoteList | null) => EmoteList | null) => void) {
+    let current = true;
+    void supabaseEmotes.get.list(gameId).then((list) => {
+        if (current && list) set((prev) => prev?.gameId === gameId && sameEmotes(prev.list, list) ? prev : {gameId, list});
+    });
+    return () => {
+        current = false;
+    };
+}
+
+type EmoteList = { gameId: string, list: Emote[] };
+
 type PageProps = {
     params: Promise<{
         gameId: string;
@@ -132,7 +174,8 @@ export default function PlayPage({params}: PageProps) {
         rollingStick: '',
         talkingStick: '',
         openMute: null,
-        storyTags: STORY_OFF // fableUpdates2 task 19
+        storyTags: STORY_OFF, // fableUpdates2 task 19
+        playerUploads: false  // task 71: only the GM uploads files until they let players
     });
     // A failed settings fetch keeps the loading screen, with a retry instead of the spinner
     const [settingsFailed, setSettingsFailed] = useState(false);
@@ -148,7 +191,8 @@ export default function PlayPage({params}: PageProps) {
 
     // Characters: one living character per player; the GM sends dead ones to the grave and allows new ones
     const isGm = !!gameObject && gameObject.gmUid === user?.id;
-    const {roster, graveyard} = useCharacterRoster(gameObject?.id, isGm); // only the GM's panel shows the graveyard
+    // only the GM's panel shows the graveyard; GM Tools reloads the roster after removing a player (task 78)
+    const {roster, graveyard, refresh: refreshRoster} = useCharacterRoster(gameObject?.id, isGm);
 
     // The act or book and chapter names used so far, offered when the GM types one in GM Tools (fableUpdates2 task 19)
     const usedStoryNames = useMemo(() => isGm ? storyNames(messages) : null, [isGm, messages]);
@@ -203,6 +247,40 @@ export default function PlayPage({params}: PageProps) {
         if (!gameObject?.id || !missingTagIds) return;
         return readTagTree(gameObject.id, setTagTree);
     }, [gameObject?.id, missingTagIds]);
+
+    // The game's custom emotes (fableUpdates2 task 69), read once per game, again when asked (a picker opening, the GM's
+    // change), and when a message or a reaction names an emote the list doesn't have (one added since this page read
+    // it). Not live: a deleted emote's picture stops loading and shows its :name: instead.
+    const [emoteList, setEmoteList] = useState<EmoteList | null>(null);
+    const [emoteLoads, setEmoteLoads] = useState(0);
+    const reloadEmotes = useCallback(() => setEmoteLoads((n) => n + 1), []);
+    const emotesLoaded = !!emoteList && emoteList.gameId === gameObject?.id;
+    const gameEmotes = useMemo<GameEmotes>(() => {
+        const list = emotesLoaded && emoteList ? emoteList.list : [];
+        return {list, byId: new Map(list.map((emote) => [emote.id, emote])), loaded: emotesLoaded, reload: reloadEmotes};
+    }, [emotesLoaded, emoteList, reloadEmotes]);
+    // The emote ids messages and reactions name that the list doesn't have, as one string (as missingTagIds)
+    const missingEmoteIds = useMemo(() => {
+        if (!emotesLoaded) return ``;
+        const ids = new Set<string>();
+        const note = (id: string | undefined) => {
+            if (id && !gameEmotes.byId.has(id)) ids.add(id);
+        };
+        for (const m of messages) {
+            const text: string = m.messageText ?? ``;
+            if (text.includes(`<:`)) for (const match of text.matchAll(EMOTE_TOKEN_RE)) note(match[2]);
+            if (Array.isArray(m.reactions)) for (const r of m.reactions) note(customReactionId(String(r?.emoji ?? ``)));
+        }
+        return [...ids].sort().join(`,`);
+    }, [emotesLoaded, messages, gameEmotes]);
+    useEffect(() => {
+        if (!gameObject?.id) return;
+        return readEmotes(gameObject.id, setEmoteList);
+    }, [gameObject?.id, emoteLoads]);
+    useEffect(() => {
+        if (!gameObject?.id || !missingEmoteIds) return;
+        return readEmotes(gameObject.id, setEmoteList);
+    }, [gameObject?.id, missingEmoteIds]);
 
     // The roster also tells the chats who @party and @char:Name ask in a GM's prompt (fableUpdates2 task 28)
     const chatWindowProps = {
@@ -261,15 +339,16 @@ export default function PlayPage({params}: PageProps) {
     };
 
     // A character's sheet, from Chat Tools or a player card (task 41): a new key each time, so it's read again; the
-    // popup's title becomes the character's name once it's read
+    // popup's title becomes the character's name once it's read. Its player and the GM may edit it there (task 79).
+    const userId: string | undefined = user?.id;
     const openSheet = useCallback((characterId: string, playerName: string) => {
         setTitle(`Character sheet`);
         setModalChildren(
             <InPopup key={`sheet:${Date.now()}`} content={`sheet`} onShown={setInPopup}>
-                <CharacterSheetView characterId={characterId} playerName={playerName}/>
+                <CharacterSheetView characterId={characterId} playerName={playerName} userId={userId} isGm={isGm}/>
             </InPopup>);
         showModal();
-    }, [setTitle, setModalChildren, showModal, setInPopup]);
+    }, [setTitle, setModalChildren, showModal, setInPopup, userId, isGm]);
 
     useEffect(() => {
         if (!userLoading && !gamesLoading) {
@@ -314,6 +393,41 @@ export default function PlayPage({params}: PageProps) {
         }
     }, [openGameId, settingsAttempt])
 
+    // The members' chat colours as they change (fableUpdates2 task 75): when one of them saves a new colour, anywhere,
+    // it tints their messages here at once. Keyed on the members' ids, so a new colour doesn't open the channel again.
+    const memberIds: string = gameObject ? memberIdList(gameObject) : ``;
+    useEffect(() => {
+        if (!openGameId || !memberIds) return;
+        const liveColours = supabaseAccount.live.colours(openGameId, memberIds.split(`,`), (colours) =>
+            setGameObject((prev: WithMembers | null) => {
+                if (!prev) return prev;
+                const next = withColours(prev, colours);
+                return memberColours(next) === memberColours(prev) ? prev : next;
+            }));
+        return () => liveColours.close();
+    }, [openGameId, memberIds]);
+
+    // People shown here who aren't among the members the page loaded (fableUpdates2 task 78): removed players and
+    // players seated since. Read once per set of ids into gameObject.otherPeople, where findAuthor (messageUtil.ts)
+    // looks after the members; later colour merges keep it. People read before are kept (a player seated since the
+    // page loaded and then removed leaves the roster, and their messages keep their name).
+    const otherIds: string = gameObject ? otherPeopleIds(gameObject, roster) : ``;
+    useEffect(() => {
+        if (!openGameId || !otherIds) return;
+        let current = true;
+        void supabaseAccount.get.people(otherIds.split(`,`)).then((people) => {
+            if (current) setGameObject((prev: { id?: string, otherPeople?: { id: string }[] } | null) => {
+                if (prev?.id !== openGameId) return prev;
+                const known = new Map((prev.otherPeople ?? []).map((person) => [person.id, person]));
+                people.forEach((person) => known.set(person.id, person));
+                return {...prev, otherPeople: [...known.values()]};
+            });
+        });
+        return () => {
+            current = false;
+        };
+    }, [openGameId, otherIds]);
+
     const retrySettings = () => {
         setSettingsFailed(false);
         setSettingsAttempt((n) => n + 1);
@@ -347,6 +461,13 @@ export default function PlayPage({params}: PageProps) {
         <div className="play-page" data-page="play" data-role={gameObject ? (isGm ? `gm` : `player`) : undefined}>
             {settings.loaded ?
                 <PlayerCardProvider game={gameObject} roster={roster} currentUserId={user?.id} onViewSheet={openSheet}>
+                  <GameEmotesContext.Provider value={gameEmotes}>
+                  {/* Whether this game's links open without the warning (fableUpdates2 task 67) */}
+                  <LinkTrustProvider gameId={gameId} userId={user?.id}>
+                  {/* The addresses of the files uploaded into messages (fableUpdates2 task 71) */}
+                  <MessageFilesProvider gameId={gameId} userId={user?.id}>
+                  {/* The GM library's cards in the chat, and GM Tools' "Show" (fableUpdates2 task 73) */}
+                  <LibraryCardsProvider gameId={gameId} userId={user?.id}>
                     <div className="chat-row">
                         {/* The game's header panel over the Canon chat (fableUpdates2 task 42), with the GM's story tags
                             menu (task 44), and for everyone the story tag view while there is a tag to pick (task 59) */}
@@ -368,7 +489,7 @@ export default function PlayPage({params}: PageProps) {
                             ? <GMTools game={gameObject} settings={settings} roster={roster} graveyard={graveyard}
                                        showDeleted={showDeleted} onShowDeletedChange={setShowDeleted} tags={tags}
                                        modifierUse={modifierUse} tagNodes={treeLoaded ? tagTree?.nodes ?? null : null}
-                                       onTagsChanged={reloadTags}/>
+                                       onTagsChanged={reloadTags} onRosterChanged={refreshRoster} onViewSheet={openSheet}/>
                             : <PlayerSettingDisplay game={gameObject} settings={settings}
                                                     canMoveStick={!!mySeat?.permissions.includes(`talking_stick`)}/>
                         }
@@ -383,6 +504,10 @@ export default function PlayPage({params}: PageProps) {
                                           preload: preloadCharacterSheetView}
                                        : null}/>
                     </div>
+                  </LibraryCardsProvider>
+                  </MessageFilesProvider>
+                  </LinkTrustProvider>
+                  </GameEmotesContext.Provider>
                 </PlayerCardProvider> :
                 <div className="play-page__loading">
                     {settingsFailed

@@ -410,12 +410,12 @@ body {
     padding: 0.25rem 1rem;
     border-bottom: 1px solid oklch(var(--nc) / 0.1);
 
-    // Lets the brand shrink below its text's width, so "PartyUp" can't push the links or the account button
+    // Lets the brand shrink below its text's width, so "Tavern" can't push the links or the account button
     .navbar-start {
         min-width: 0;
     }
 
-    // "PartyUp" on every page (navBar.tsx; a game's name shows in the play page's header, fableUpdates2 task 42).
+    // "Tavern" on every page (navBar.tsx; a game's name shows in the play page's header, fableUpdates2 task 42).
     // On one line; ends in "…" if a window is too narrow for it.
     &__brand {
         @apply text-primary;
@@ -545,6 +545,90 @@ body {
     &--dice {
         color: oklch(var(--ac));
         background-color: oklch(var(--a));
+    }
+}
+
+// A custom emote's picture (fableUpdates2 task 69, emoteImage.tsx): a square a little taller than the text, the picture
+// fitted inside, so nothing moves while it loads. In a message and the chat box; a chip, the ":" list and GM Tools
+// set their own size.
+.emote {
+    display: inline-block;
+    width: 1.375em;
+    height: 1.375em;
+    object-fit: contain;
+    vertical-align: -0.3em;
+}
+
+// A custom emote in the chat box (badgeElement.tsx): its picture. Its :name: stays in the text for Slate, not shown.
+.emote-badge {
+    position: relative;
+    display: inline-block;
+    border-radius: 0.25rem;
+    user-select: none;
+
+    // The badge the cursor is on (arrowing onto it), as .mention--selected
+    &--selected {
+        box-shadow: 0 0 0 2px oklch(var(--p) / 0.6);
+    }
+
+    &__text {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+}
+
+// An uploaded file in the chat box (fableUpdates2 task 71, badgeElement.tsx): a chip with a picture or note icon and the
+// file's name, sent as its <file:...> token
+.file-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    max-width: 14rem;
+    padding: 0 0.375rem;
+    border-radius: 0.375rem;
+    font-size: 0.875em;
+    white-space: nowrap;
+    overflow: hidden;
+    vertical-align: bottom;
+    color: oklch(var(--bc));
+    background-color: oklch(var(--bc) / 0.1);
+    user-select: none;
+
+    // The badge the cursor is on (arrowing onto it), as .mention--selected
+    &--selected {
+        box-shadow: 0 0 0 2px oklch(var(--p) / 0.6);
+    }
+
+    &__icon {
+        flex-shrink: 0;
+        opacity: 0.75;
+    }
+
+    // The file's name, cut with "…" when long
+    &__name {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+}
+
+// Popups shown while the mouse is over something (hoverPopupContext.tsx, fableUpdates2 task 71; a reply's hover box):
+// over the page and never inside a scrolling box, each placed against its anchor. Under the context menu, the pinned
+// list and the player card (z-index 40 and up), over the rest of the page.
+.hover-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 35;
+    pointer-events: none;
+
+    &__popup {
+        position: fixed;
+        visibility: hidden; // until it is placed
+        pointer-events: auto;
     }
 }
 

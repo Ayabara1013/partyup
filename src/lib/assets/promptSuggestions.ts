@@ -1,13 +1,17 @@
 // The GM's "/prompt" line, one part at a time (fableUpdates2 task 58): what the suggestion list above the chat box
 // offers for the word at the cursor. First what to ask for (the tag groups and the verbs; a group opens its tags), then
 // whom (the caller lists the members), then the extras that kind of prompt reads (rollPrompts.ts), each only once.
-// Typing narrows each list; a word that isn't in it is kept, and the list closes.
+// Typing narrows each list; a word that isn't in it is kept, and the list closes. A player the GM allowed to prompt
+// (fableUpdates2 task 85) gets the same steps without what a player's prompt can't have (rollPrompts.ts
+// playerPromptRefusal): a passive check, a choice, secret, hidden_dc, forced and on_timeout=. Such a player also gets
+// hide_gm= (fableUpdates2 task 88: hidden from the GM for a time) once the line picks a player; the GM never does.
 import {ABILITIES} from "@/lib/character/options";
 import {PROF_WORDS, searchTags, startsLikeDice, takesEdge} from "@/lib/assets/rollPrompts";
 import type {RollGroup, RollTag, TagSet} from "@/lib/assets/rollPrompts";
 
-// value is exactly what goes in the line; back moves the cursor back after it (between the quotes of "")
-export type PromptEntry = { name: string, value: string, note?: string, back?: number };
+// value is exactly what goes in the line; back moves the cursor back after it (between the quotes of ""); unavailable:
+// shown greyed, and picked like any other (a /roll's stats without a character, fableUpdates2 task 83)
+export type PromptEntry = { name: string, value: string, note?: string, back?: number, unavailable?: boolean };
 
 export type PromptStep =
     | { step: `ask` | `extras`, title: string, items: PromptEntry[] }
@@ -36,14 +40,18 @@ const tagEntry = (tag: RollTag): PromptEntry => ({name: tag.label, value: `${tag
 // ---------- Step 1: what to ask for ----------
 
 // sheet: only in a system with a character sheet; talk: not in a forced line ("/prompt!" or "forced"), where a reply or
-// a choice is a plain message (rollPrompts.ts talkFromTokens)
-const VERBS: (PromptEntry & { sheet?: boolean, talk?: boolean })[] = [
+// a choice is a plain message (rollPrompts.ts talkFromTokens); gm: not for a player (task 85)
+const VERBS: (PromptEntry & { sheet?: boolean, talk?: boolean, gm?: boolean })[] = [
     {name: `attack`, value: `attack `, note: `a weapon on their sheet`, sheet: true},
-    {name: `passive>perception`, value: `passive>perception `, note: `their passive value, nothing rolled`, sheet: true},
+    {name: `passive>perception`, value: `passive>perception `, note: `their passive value, nothing rolled`, sheet: true, gm: true},
     {name: `roll`, value: `roll `, note: `dice, as written: roll 2d6 + 1`},
     {name: `reply`, value: `reply `, note: `they answer in words (one player)`, talk: true},
-    {name: `choice`, value: `choice `, note: `they pick one of your options`, talk: true},
+    {name: `choice`, value: `choice `, note: `they pick one of your options`, talk: true, gm: true},
 ];
+
+// The extras a player's prompt can't have (task 85), and the one only a player's can (task 88)
+const GM_EXTRAS = new Set([`secret`, `hidden_dc`, `forced`, `on_timeout=`]);
+const PLAYER_EXTRAS = new Set([`hide_gm=`]);
 
 // The path start every tag of a group shares ("skill>"), or null: then the group shows its tags directly
 function sharedStart(group: RollGroup): string | null {
@@ -64,8 +72,9 @@ function groupEntries(tags: TagSet): PromptEntry[] {
     });
 }
 
-const verbEntries = (tags: TagSet, forced: boolean): PromptEntry[] =>
-    VERBS.filter((verb) => (!verb.sheet || SHEET_SYSTEMS.has(tags.system ?? ``)) && !(verb.talk && forced))
+const verbEntries = (tags: TagSet, forced: boolean, player: boolean): PromptEntry[] =>
+    VERBS.filter((verb) => (!verb.sheet || SHEET_SYSTEMS.has(tags.system ?? ``)) && !(verb.talk && forced)
+        && !(verb.gm && player))
         .map(({name, value, note}) => ({name, value, note}));
 
 const startsWord = (name: string, text: string) =>
@@ -81,7 +90,7 @@ function tagRank(tag: RollTag, start: string, text: string): number | null {
     return label.includes(text) || rest.includes(text) ? 2 : null;
 }
 
-function askStep(fragment: string, tags: TagSet, forced: boolean): PromptStep | null {
+function askStep(fragment: string, tags: TagSet, forced: boolean, player: boolean): PromptStep | null {
     const typed = fragment.toLowerCase();
     // Dice are the shortcut ("/prompt 2d6"); quotes and @ words aren't asked for here
     if (typed && (startsLikeDice(typed) || /^["“@/]/.test(typed))) return null;
@@ -98,15 +107,18 @@ function askStep(fragment: string, tags: TagSet, forced: boolean): PromptStep | 
             .filter((t): t is { tag: RollTag, order: number, rank: number } => t.rank !== null)
             .sort((a, b) => a.rank - b.rank || a.order - b.order)
             .map((t) => tagEntry(t.tag));
-        const verbs = verbEntries(tags, forced).filter((verb) => verb.value.startsWith(typed)); // passive>perception
+        const verbs = verbEntries(tags, forced, player).filter((verb) => verb.value.startsWith(typed)); // passive>perception
         return {step: `ask`, title: group?.label ?? `Ask for`, items: [...verbs, ...under].slice(0, MAX_PROMPT_OPTIONS)};
     }
 
-    if (!typed) return {step: `ask`, title: `Ask for`, items: [...groupEntries(tags), ...verbEntries(tags, forced)].slice(0, MAX_PROMPT_OPTIONS)};
+    if (!typed) {
+        const items = [...groupEntries(tags), ...verbEntries(tags, forced, player)];
+        return {step: `ask`, title: `Ask for`, items: items.slice(0, MAX_PROMPT_OPTIONS)};
+    }
 
     // Typed: the verbs and groups whose name starts with it, then the tags the dialog's search finds ("ste": Stealth)
     const picks = [
-        ...verbEntries(tags, forced).filter((verb) => verb.name.startsWith(typed)),
+        ...verbEntries(tags, forced, player).filter((verb) => verb.name.startsWith(typed)),
         ...groupEntries(tags).filter((entry) => startsWord(entry.name, typed)),
         ...searchTags(tags, typed, MAX_PROMPT_OPTIONS).map(tagEntry),
     ];
@@ -159,16 +171,23 @@ const extra = (name: string, note: string): PromptEntry =>
 const QUOTE = (note: string): PromptEntry => ({name: `"…"`, value: `""`, note, back: 1});
 const LIMITS = [extra(`10m`, `time to answer`), extra(`1h`, `time to answer`), extra(`1d`, `time to answer`),
     extra(`by`, `a date and time: by 2026-12-04 20:00`)];
+// Task 88: a player's prompt hidden from the GM for a time (1m to 7d), offered with these times
+const HIDE_GM = extra(`hide_gm=`, `hidden from the GM for a time`);
+const HIDE_GM_TIMES: [string, string][] = [[`10m`, `10 minutes`], [`1h`, `an hour`], [`1d`, `a day`], [`7d`, `7 days, the most`]];
 
 // Each kind's extras in the order offered (rollPrompts.ts: readRollArgs, readCheckArgs, withSecrecy, the time limit
-// and on_timeout= in readTokens); an attack takes no DC, modifier, repeats or secrecy, a passive check nothing
-function extrasOf(kind: Kind, edgeOk: boolean): PromptEntry[] {
+// and on_timeout= in readTokens); an attack takes no DC, modifier, repeats or secrecy, a passive check nothing. A
+// player's blind result is theirs and the GM's (task 85); a player's prompt may be hidden from the GM (task 88).
+function extrasOf(kind: Kind, edgeOk: boolean, player: boolean): PromptEntry[] {
     const edge = edgeOk ? [extra(`adv`, `advantage`), extra(`dis`, `disadvantage`)] : [];
     const timed = [...LIMITS, extra(`on_timeout=`, `when time runs out`)];
-    if (kind === `reply`) return [QUOTE(`the question`), ...LIMITS];
+    const hide = player ? [HIDE_GM] : [];
+    if (kind === `reply`) return [QUOTE(`the question`), ...LIMITS, ...hide];
     if (kind === `choice`) return [QUOTE(`the question, then each option`), ...LIMITS];
     if (kind === `passive`) return [];
-    if (kind === `attack`) return [...edge, extra(`forced`, `you roll for them now`), ...timed, QUOTE(`a reason the card shows`)];
+    if (kind === `attack`) {
+        return [...edge, extra(`forced`, `you roll for them now`), ...timed, ...hide, QUOTE(`a reason the card shows`)];
+    }
     return [
         ...edge,
         extra(`dc=`, `the difficulty, 1-99`),
@@ -176,11 +195,12 @@ function extrasOf(kind: Kind, edgeOk: boolean): PromptEntry[] {
         ...(kind === `skill` ? [extra(`ability=`, `another ability`), extra(`prof=`, `another proficiency`)] : []),
         extra(`repeat=`, `rolls each, 1-10`),
         extra(`group`, `did the group pass (several players, with a DC)`),
-        extra(`blind`, `only you see the result`),
+        extra(`blind`, player ? `only you and the GM see the result` : `only you see the result`),
         extra(`secret`, `only you see it all; you roll for them`),
         extra(`hidden_dc`, `the DC stays yours`),
         extra(`forced`, `you roll for them now`),
         ...timed,
+        ...hide,
         QUOTE(`a reason the card shows`),
     ];
 }
@@ -199,11 +219,15 @@ function valuesOf(key: string, kind: Kind, system: string | undefined): PromptEn
             {name: `on_timeout=gm`, value: `on_timeout=gm `, note: `you're told`},
         ];
     }
+    if (key === `hide_gm=`) {
+        return HIDE_GM_TIMES.map(([time, note]) => ({name: `hide_gm=${time}`, value: `hide_gm=${time} `, note}));
+    }
     return null;
 }
 
 function extrasStep(
     words: string[], {kind, edge}: { kind: Kind, edge: boolean }, fragment: string, forcedCommand: boolean, tags: TagSet,
+    player: boolean,
 ): PromptStep | null {
     const typed = fragment.toLowerCase();
     // Digits are the GM's own (a dice ending "+ 1", a number): the time limits open once a unit is typed ("1h")
@@ -214,6 +238,8 @@ function extrasStep(
     if (last === `by` || (lower[lower.length - 2] === `by` && DATE_RE.test(last ?? ``))) return null;
 
     const key = typed.includes(`=`) ? typed.slice(0, typed.indexOf(`=`) + 1) : null;
+    if (key && player && GM_EXTRAS.has(key)) return null;
+    if (key && !player && PLAYER_EXTRAS.has(key)) return null;
     if (key) {
         const values = valuesOf(key, kind, tags.system)?.filter((entry) => entry.name.startsWith(typed));
         return values?.length ? {step: `extras`, title: key, items: values} : null;
@@ -226,7 +252,10 @@ function extrasStep(
     // A forced or secret prompt needs someone to roll for: the chat box refuses an open one (forcedWithoutPlayer,
     // promptSendPlan)
     const targeted = words.some(isTarget);
-    const left = extrasOf(kind, edge).filter(({name}) => {
+    const left = extrasOf(kind, edge, player).filter(({name}) => {
+        if (player && GM_EXTRAS.has(name)) return false;
+        // Hidden from the GM: once a player is picked (decision 7: never a group or no one), and only once
+        if (name === `hide_gm=`) return words.some((w) => MENTION_RE.test(w)) && !has(`hide_gm=`);
         if (name === `adv` || name === `dis`) return !has(`adv`) && !has(`dis`) && !has(`edge=`);
         if (name === `blind`) return !has(`blind`) && !has(`secret`);
         if (name === `secret`) return targeted && !has(`blind`) && !has(`secret`);
@@ -244,22 +273,32 @@ function extrasStep(
 
 // ---------- The step at the cursor ----------
 
+// Whether the cursor is inside a "…" of a "/prompt" line (a reason, a question, an option): the writer's own words
+export function inPromptQuote(line: string): boolean {
+    const command = PROMPT_HEAD_RE.exec(line);
+    if (!command) return false;
+    const rest = line.slice(command[0].length);
+    return (rest.match(/"/g)?.length ?? 0) % 2 === 1 || (rest.match(/“/g)?.length ?? 0) > (rest.match(/”/g)?.length ?? 0);
+}
+
 // line: the message up to the cursor, mentions as <@id> (editorTools.offset.lineBeforeCursor); fragment: the word at
-// the cursor. Null when this isn't a "/prompt" line past its command, inside quotes, or nothing fits.
-export function promptSuggestions(line: string, fragment: string, tags: TagSet): PromptStep | null {
+// the cursor; player: the line is a player's, the GM allowed them to prompt (task 85). Null when this isn't a "/prompt"
+// line past its command, inside quotes, or nothing fits.
+export function promptSuggestions(line: string, fragment: string, tags: TagSet, player = false): PromptStep | null {
     const command = PROMPT_HEAD_RE.exec(line);
     if (!command) return null;
-    const rest = line.slice(command[0].length);
+    // A player's prompt is never forced (task 85): no steps after "/prompt!"
+    if (player && command[1]) return null;
     // Inside a "…" (a reason, a question, an option): the GM's own words
-    if ((rest.match(/"/g)?.length ?? 0) % 2 === 1) return null;
-    if ((rest.match(/“/g)?.length ?? 0) > (rest.match(/”/g)?.length ?? 0)) return null;
+    if (inPromptQuote(line)) return null;
+    const rest = line.slice(command[0].length);
 
     // The finished words before the one at the cursor
     const done = rest.slice(0, rest.length - (/\S*$/.exec(rest)?.[0].length ?? 0));
     const tokens = [...done.matchAll(TOKEN_RE)].map((m) => m[3] ?? `"${m[1] ?? m[2] ?? ``}"`);
     const headAt = tokens.findIndex((t) => !isTarget(t) && t.toLowerCase() !== `forced` && !/^["“]/.test(t));
     const forced = !!command[1] || tokens.some((t) => t.toLowerCase() === `forced`);
-    if (headAt < 0) return askStep(fragment, tags, forced);
+    if (headAt < 0) return askStep(fragment, tags, forced, player);
 
     const kind = kindOf(tokens, headAt, tags);
     // Whom: right after the first word, while nothing names a target
@@ -267,5 +306,5 @@ export function promptSuggestions(line: string, fragment: string, tags: TagSet):
         if (fragment.startsWith(`/`)) return null;
         return {step: `whom`, title: `Whom`, playersOnly: kind.kind === `reply`};
     }
-    return extrasStep(tokens, kind, fragment, !!command[1], tags);
+    return extrasStep(tokens, kind, fragment, !!command[1], tags, player);
 }

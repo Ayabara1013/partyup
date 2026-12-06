@@ -3,6 +3,7 @@
 import {AuthManagerProvider} from "@/app/(context)/authContext";
 import {PopupModalProvider} from "@/app/(context)/popupModalContext";
 import {ContextMenuProvider} from "@/app/(context)/contextMenuContext";
+import {HoverPopupProvider} from "@/app/(context)/hoverPopupContext";
 import {UserThemeProvider} from "@/components/ui/userTheme";
 import {ReactNode} from "react";
 
@@ -13,7 +14,10 @@ export default function Providers({children}: { children: ReactNode }) {
             <UserThemeProvider>
                 <PopupModalProvider>
                     <ContextMenuProvider>
-                        {children}
+                        {/* Popups shown on hover, over the whole page (fableUpdates2 task 71) */}
+                        <HoverPopupProvider>
+                            {children}
+                        </HoverPopupProvider>
                     </ContextMenuProvider>
                 </PopupModalProvider>
             </UserThemeProvider>

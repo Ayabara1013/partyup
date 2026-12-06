@@ -12,8 +12,8 @@ const NAV_LINKS = [
     {href: dirHref.games.root, label: `Your Games`},
 ];
 
-const BRAND = `PartyUp`;
-// A game's own pages show its name in the tab (the bar always reads "PartyUp", fableUpdates2 task 42)
+const BRAND = `Tavern`;
+// A game's own pages show its name in the tab (the bar always reads "Tavern", fableUpdates2 task 42)
 const GAME_PAGE_RE = /^\/(?:play|games\/edit)\/([^/]+)/;
 
 type NamedGame = { id: string, name?: string };
@@ -23,7 +23,7 @@ export default function NavBar() {
     const pathname = usePathname();
     const gameName = gamePageName(pathname, gmGames, playerGames);
 
-    // The tab shows the game; the layout's "PartyUp" comes back when leaving
+    // The tab shows the game; the layout's "Tavern" comes back when leaving
     useEffect(() => {
         if (!gameName) return;
         const previous = document.title;
