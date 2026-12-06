@@ -10,6 +10,8 @@ import type {PromptEntry} from "@/lib/assets/promptSuggestions";
 import {rollSuggestions} from "@/lib/assets/rollSuggestions";
 import type {RollCharacter} from "@/lib/assets/rollSuggestions";
 import type {TagSet} from "@/lib/assets/rollPrompts";
+import {emoteToken} from "@/lib/supabase/util/emotes";
+import type {Emote} from "@/lib/supabase/util/emotes";
 
 type CustomEditor = BaseEditor & ReactEditor;
 
@@ -17,15 +19,30 @@ type CustomEditor = BaseEditor & ReactEditor;
 const MAX_OPTIONS = 9;
 
 // A suggestion list opens when the word at the cursor starts with one of these
-// ("name@site" or "and/or" don't open anything)
+// ("name@site" or "and/or" don't open anything). A custom emote (task 69): ":" and two or more of an emote name's
+// letters, digits or _, not closed yet (so "10:30", ":)" and a finished ":name:" open nothing)
 const OPTION_TRIGGERS = {
     mention: /^@(?![{ ])/,
     command: /^\/(?![\d ])/,
+    emote: /^:[A-Za-z0-9_]{2,32}$/,
 } as const;
 
 type OptionType = keyof typeof OPTION_TRIGGERS;
 
-const OPTION_TITLES: Record<OptionType, string> = {mention: `Members`, command: `Commands`};
+const OPTION_TITLES: Record<OptionType, string> = {mention: `Members`, command: `Commands`, emote: `Emotes`};
+
+// A custom emote in the chat box (task 69): a badge showing its picture that sends <:name:id>, the cursor after it
+export function insertEmoteBadge(editor: CustomEditor, emote: Emote) {
+    Transforms.insertNodes(editor, {
+        type: `badge`,
+        featureType: `emote`,
+        value: emoteToken(emote),
+        label: emote.name,
+        image: emote.url,
+        children: [{text: `:${emote.name}:`}],
+    });
+    Transforms.move(editor, {unit: `offset`});
+}
 
 const DEFAULT_COMMANDS = [`roll`, `mute`];
 
@@ -62,25 +79,35 @@ const rollHoldOf = (line: string, part: string): RollHold =>
 export function detectOptionType(word: string): OptionType | null {
     if (OPTION_TRIGGERS.mention.test(word)) return `mention`;
     if (OPTION_TRIGGERS.command.test(word)) return `command`;
+    if (OPTION_TRIGGERS.emote.test(word)) return `emote`;
     return null;
 }
 
-// What to suggest for the word at the cursor
-export function buildOptionMenu(word: string, members: Member[], commands: string[]): OptionMenu {
+// What to suggest for the word at the cursor; emotes: the game's custom emotes (task 69), names starting with what was
+// typed first
+export function buildOptionMenu(word: string, members: Member[], commands: string[], emotes: Emote[] = []): OptionMenu {
     const type = detectOptionType(word);
     if (!type) return CLOSED;
 
     const query = word.slice(1).toLowerCase();
-    const items = type === `mention`
-        ? members.filter((m) => m.search.includes(query))
+    const emoteItems = () => {
+        const found = emotes.filter((e) => e.name.toLowerCase().includes(query));
+        const starts = found.filter((e) => e.name.toLowerCase().startsWith(query));
+        return [...starts, ...found.filter((e) => !starts.includes(e))]
+            .map((e): ChatOption => ({name: `:${e.name}:`, value: e.id, image: e.url}));
+    };
+    const items = type === `mention` ? members.filter((m) => m.search.includes(query))
+        : type === `emote` ? emoteItems()
         : commands.filter((c) => c.includes(query)).map((c) => ({name: c, value: c}));
 
     return {fragment: word, type, title: OPTION_TITLES[type], items: items.slice(0, MAX_OPTIONS), step: false, auto: false};
 }
 
 // tags: the game's (fableUpdates2 task 33), for the GM's /prompt steps (task 58) and a /roll's damage types (task 61);
-// character: your character's system and weapons, for a /roll's stats (task 61), null without one
-export const useChatOptions = (editor: CustomEditor, game: any, tags: TagSet, character: RollCharacter | null) => {
+// character: your character's system and weapons, for a /roll's stats (task 61), null without one; emotes: the game's
+// custom emotes, for the ":" list (task 69)
+export const useChatOptions = (editor: CustomEditor, game: any, tags: TagSet, character: RollCharacter | null,
+                               emotes: Emote[] = []) => {
     const [menu, setMenu] = useState<OptionMenu>(CLOSED);
     const [highlightIndex, setHighlightIndex] = useState(0); // -1: nothing highlighted (task 58)
     // The commands of the last keyup, so a click can open the next /prompt step; the /prompt word Escape closed a step
@@ -152,7 +179,7 @@ export const useChatOptions = (editor: CustomEditor, game: any, tags: TagSet, ch
         const fragment = editorTools.offset.focusedFragment(editor) ?? ``;
         const promptLine = commands.includes(`prompt`) && PROMPT_LINE_RE.test(editorTools.getEditorStringValue(editor));
         const next = (promptLine ? promptMenu(fragment) : rollMenu(fragment))
-            ?? buildOptionMenu(fragment, promptLine ? [...PROMPT_GROUPS, ...members] : members, commands);
+            ?? buildOptionMenu(fragment, promptLine ? [...PROMPT_GROUPS, ...members] : members, commands, emotes);
         if (next === CLOSED) return close();
 
         // A step that opened by itself starts with nothing highlighted, and keeps the arrows' pick while it stays the same
@@ -191,6 +218,13 @@ export const useChatOptions = (editor: CustomEditor, game: any, tags: TagSet, ch
             });
             Transforms.move(editor, {unit: `offset`});
             Transforms.insertText(editor, ` `);
+        } else if (menu.type === `emote`) {
+            // A custom emote (task 69): its picture, then a space, as a mention
+            const emote = emotes.find((e) => e.id === item.value);
+            if (emote) {
+                insertEmoteBadge(editor, emote);
+                Transforms.insertText(editor, ` `);
+            }
         } else {
             Transforms.insertText(editor, `/${item.name} `);
         }

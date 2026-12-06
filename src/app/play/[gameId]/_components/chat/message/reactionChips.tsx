@@ -1,8 +1,13 @@
 import {useSyncExternalStore} from "react";
 import {supabaseInGame} from "@/lib/supabase/db/inGame";
 import {readReactions} from "@/lib/supabase/util/reactions";
+import type {Reaction} from "@/lib/supabase/util/reactions";
 import {findAuthor} from "@/app/play/[gameId]/_components/chat/message/messageUtil";
 import type {ChatMessageProps} from "@/app/play/[gameId]/_components/chat/message/chatMessage";
+import {customReactionId} from "@/lib/supabase/util/emotes";
+import type {Emote} from "@/lib/supabase/util/emotes";
+import EmoteImage from "@/components/ui/emoteImage";
+import {useGameEmotes} from "@/app/play/[gameId]/_components/emotesContext";
 
 // Your reactions being sent, by message id, shared by every copy of a message's chips (a GM's canon post shows in Canon
 // and Turn) and its menu's picker (reactionMenu.tsx): while one is saving, the others wait; once saved, `value` (the
@@ -62,12 +67,19 @@ function reactedWith(emoji: string, users: string[], game: ChatMessageProps[`gam
 // how many reacted; yours highlighted. A click adds your reaction or takes it back, and every copy of the message's
 // chips waits while that saves; the database's answer shows at once, then the row coming back on the chat's channel.
 // Nothing without reactions. `disabled` on a deleted message, which can't get reactions. Marked aria-disabled rather
-// than disabled, so the tooltip still shows.
+// than disabled, so the tooltip still shows. A custom emote's chip (task 69) shows its picture and its :name:; one whose
+// emote the game no longer has is hidden.
 export default function ReactionChips({messageId, reactions, game, userId, disabled = false}: {
     messageId: string, reactions: unknown, game: ChatMessageProps[`game`], userId: string | undefined, disabled?: boolean,
 }) {
     const {shown, saving} = useShownReactions(messageId, reactions);
-    const list = readReactions(shown);
+    const {byId} = useGameEmotes();
+    const list = readReactions(shown).flatMap((reaction): (Reaction & { label: string, emote?: Emote })[] => {
+        const emoteId = customReactionId(reaction.emoji);
+        if (!emoteId) return [{...reaction, label: reaction.emoji}];
+        const emote = byId.get(emoteId);
+        return emote ? [{...reaction, label: `:${emote.name}:`, emote}] : [];
+    });
     if (list.length === 0) return null;
 
     const toggle = (emoji: string) => {
@@ -77,14 +89,16 @@ export default function ReactionChips({messageId, reactions, game, userId, disab
 
     return (
         <div className="reactions">
-            {list.map(({emoji, users}) => {
+            {list.map(({emoji, users, label, emote}) => {
                 const mine = !!userId && users.includes(userId);
-                const who = reactedWith(emoji, users, game);
+                const who = reactedWith(label, users, game);
                 return (
                     <button key={emoji} type="button" className={`reactions__chip ${mine ? `reactions__chip--mine` : ``}`}
-                            title={who} aria-label={`${who}. ${mine ? `Take back your reaction` : `React with ${emoji}`}`}
+                            title={who} aria-label={`${who}. ${mine ? `Take back your reaction` : `React with ${label}`}`}
                             aria-pressed={mine} aria-disabled={saving || disabled} onClick={() => toggle(emoji)}>
-                        <span className="reactions__emoji">{emoji}</span>
+                        <span className="reactions__emoji">
+                            {emote ? <EmoteImage name={emote.name} url={emote.url} className="emote reactions__emote"/> : emoji}
+                        </span>
                         <span className="reactions__count">{users.length}</span>
                     </button>
                 );

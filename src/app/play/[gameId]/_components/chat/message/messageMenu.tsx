@@ -6,6 +6,7 @@ import {supabaseInGame} from "@/lib/supabase/db/inGame";
 import RollMenu from "@/app/play/[gameId]/_components/chat/message/rollMenu";
 import StoryTagMenu, {StoryMenuInfo} from "@/app/play/[gameId]/_components/chat/message/storyTagMenu";
 import ReactionMenu, {ReactItem} from "@/app/play/[gameId]/_components/chat/message/reactionMenu";
+import {useGameEmotes} from "@/app/play/[gameId]/_components/emotesContext";
 import type {TagSet} from "@/lib/assets/rollPrompts";
 import type {CachedMessage} from "@/lib/util/localStorage";
 import {usePromptDialog} from "@/app/play/[gameId]/_components/gmTools/promptDialog";
@@ -33,6 +34,9 @@ export function useMessageMenu({
 }: MessageMenuProps) {
     const setContextMenu = useContextMenuSetter();
     const openPrompt = usePromptDialog();
+    // The game's custom emotes for "React" (task 69): the menu is drawn at the app's root, outside the play page's
+    // emotes, so they go to it as a prop
+    const {list: emotes} = useGameEmotes();
 
     const channels: string[] = Array.isArray(message.channel) ? message.channel : [message.channel];
     const isGm = game.gmUid === userId;
@@ -117,7 +121,8 @@ export function useMessageMenu({
         const story = isGm ? storyMenu : null;
         setContextMenu({
             style, clicked: true,
-            options: <ReactionMenu key={e.timeStamp} messageId={message.id} reactions={message.reactions} userId={userId}>
+            options: <ReactionMenu key={e.timeStamp} messageId={message.id} reactions={message.reactions} userId={userId}
+                                   emotes={emotes}>
                 {isGm && isRollResult
                     ? <RollMenu key={e.timeStamp} items={options} messageId={message.id} log={message.log}
                                 story={story ? {tags: message.tags, info: story} : null}/>

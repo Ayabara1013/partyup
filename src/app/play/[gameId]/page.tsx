@@ -31,6 +31,12 @@ import {readStory, STORY_OFF, storyNames, storyViews} from "@/lib/supabase/util/
 import {supabaseTags} from "@/lib/supabase/db/tags";
 import {codeTags, treeTags} from "@/lib/assets/rollPrompts";
 import type {TagNode} from "@/lib/assets/rollPrompts";
+import {supabaseEmotes} from "@/lib/supabase/db/emotes";
+import {customReactionId, EMOTE_TOKEN_RE} from "@/lib/supabase/util/emotes";
+import type {Emote} from "@/lib/supabase/util/emotes";
+import {GameEmotesContext} from "@/app/play/[gameId]/_components/emotesContext";
+import type {GameEmotes} from "@/app/play/[gameId]/_components/emotesContext";
+import {LinkTrustProvider} from "@/app/play/[gameId]/_components/linkTrust";
 
 // Systems the character creator supports
 const CHARACTER_SYSTEMS: CharacterSystem[] = [`dnd5e`, `pf2e`];
@@ -115,6 +121,24 @@ function readTagTree(gameId: string, set: (tree: { gameId: string, nodes: TagNod
         current = false;
     };
 }
+
+// The same emotes, in the same order: a read that changed nothing keeps the list the chats already have
+const sameEmotes = (a: Emote[], b: Emote[]) =>
+    a.length === b.length && a.every((e, i) => e.id === b[i].id && e.name === b[i].name && e.url === b[i].url);
+
+// Reads a game's custom emotes into state (fableUpdates2 task 69), as readTagTree reads the tags: the function returned
+// drops a read still under way, and a failed read keeps what was there
+function readEmotes(gameId: string, set: (update: (prev: EmoteList | null) => EmoteList | null) => void) {
+    let current = true;
+    void supabaseEmotes.get.list(gameId).then((list) => {
+        if (current && list) set((prev) => prev?.gameId === gameId && sameEmotes(prev.list, list) ? prev : {gameId, list});
+    });
+    return () => {
+        current = false;
+    };
+}
+
+type EmoteList = { gameId: string, list: Emote[] };
 
 type PageProps = {
     params: Promise<{
@@ -203,6 +227,40 @@ export default function PlayPage({params}: PageProps) {
         if (!gameObject?.id || !missingTagIds) return;
         return readTagTree(gameObject.id, setTagTree);
     }, [gameObject?.id, missingTagIds]);
+
+    // The game's custom emotes (fableUpdates2 task 69), read once per game, again when asked (a picker opening, the GM's
+    // change), and when a message or a reaction names an emote the list doesn't have (one added since this page read
+    // it). Not live: a deleted emote's picture stops loading and shows its :name: instead.
+    const [emoteList, setEmoteList] = useState<EmoteList | null>(null);
+    const [emoteLoads, setEmoteLoads] = useState(0);
+    const reloadEmotes = useCallback(() => setEmoteLoads((n) => n + 1), []);
+    const emotesLoaded = !!emoteList && emoteList.gameId === gameObject?.id;
+    const gameEmotes = useMemo<GameEmotes>(() => {
+        const list = emotesLoaded && emoteList ? emoteList.list : [];
+        return {list, byId: new Map(list.map((emote) => [emote.id, emote])), loaded: emotesLoaded, reload: reloadEmotes};
+    }, [emotesLoaded, emoteList, reloadEmotes]);
+    // The emote ids messages and reactions name that the list doesn't have, as one string (as missingTagIds)
+    const missingEmoteIds = useMemo(() => {
+        if (!emotesLoaded) return ``;
+        const ids = new Set<string>();
+        const note = (id: string | undefined) => {
+            if (id && !gameEmotes.byId.has(id)) ids.add(id);
+        };
+        for (const m of messages) {
+            const text: string = m.messageText ?? ``;
+            if (text.includes(`<:`)) for (const match of text.matchAll(EMOTE_TOKEN_RE)) note(match[2]);
+            if (Array.isArray(m.reactions)) for (const r of m.reactions) note(customReactionId(String(r?.emoji ?? ``)));
+        }
+        return [...ids].sort().join(`,`);
+    }, [emotesLoaded, messages, gameEmotes]);
+    useEffect(() => {
+        if (!gameObject?.id) return;
+        return readEmotes(gameObject.id, setEmoteList);
+    }, [gameObject?.id, emoteLoads]);
+    useEffect(() => {
+        if (!gameObject?.id || !missingEmoteIds) return;
+        return readEmotes(gameObject.id, setEmoteList);
+    }, [gameObject?.id, missingEmoteIds]);
 
     // The roster also tells the chats who @party and @char:Name ask in a GM's prompt (fableUpdates2 task 28)
     const chatWindowProps = {
@@ -347,6 +405,9 @@ export default function PlayPage({params}: PageProps) {
         <div className="play-page" data-page="play" data-role={gameObject ? (isGm ? `gm` : `player`) : undefined}>
             {settings.loaded ?
                 <PlayerCardProvider game={gameObject} roster={roster} currentUserId={user?.id} onViewSheet={openSheet}>
+                  <GameEmotesContext.Provider value={gameEmotes}>
+                  {/* Whether this game's links open without the warning (fableUpdates2 task 67) */}
+                  <LinkTrustProvider gameId={gameId} userId={user?.id}>
                     <div className="chat-row">
                         {/* The game's header panel over the Canon chat (fableUpdates2 task 42), with the GM's story tags
                             menu (task 44), and for everyone the story tag view while there is a tag to pick (task 59) */}
@@ -383,6 +444,8 @@ export default function PlayPage({params}: PageProps) {
                                           preload: preloadCharacterSheetView}
                                        : null}/>
                     </div>
+                  </LinkTrustProvider>
+                  </GameEmotesContext.Provider>
                 </PlayerCardProvider> :
                 <div className="play-page__loading">
                     {settingsFailed

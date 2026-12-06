@@ -1,6 +1,7 @@
 import toast from "react-hot-toast";
 import {usePopupModal} from "@/app/(context)/popupModalContext";
 import ChatColourPicker from "@/components/ui/chatColourPicker";
+import {useLinkTrust} from "@/app/play/[gameId]/_components/linkTrust";
 
 // A game's member as the game lists carry them (game.ts), with their chat colour (fableUpdates2 task 22)
 type Member = { id: string, chatColor?: string | null } | null | undefined;
@@ -35,6 +36,12 @@ export default function ChatTools({isGm, players, userId, create, view, reload}:
     async function clearLocalMessages() {
         await reload();
         toast.success(`Cleared local messages and reloaded chat.`);
+    }
+
+    // This game's links open without the warning (fableUpdates2 task 67, linkTrust.tsx): shown only then; a click stops it
+    const linkTrust = useLinkTrust();
+    async function stopTrustingLinks() {
+        if (await linkTrust?.setTrusted(false)) toast.success(`Links in this game will ask before opening again.`);
     }
 
     return (
@@ -73,6 +80,12 @@ export default function ChatTools({isGm, players, userId, create, view, reload}:
                         title="Messages are cached in your browser. Clear them to re-download this game's chat.">
                     <span className="panel-action__title">Clear Local Messages</span>
                 </button>
+                {linkTrust?.trusted &&
+                  <button className="panel-action soft-card" onClick={stopTrustingLinks}
+                          title="Links in this game open without a warning. Click to be asked again.">
+                      <span className="panel-action__title">Trusted Links</span>
+                  </button>
+                }
             </div>
         </section>
     );

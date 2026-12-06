@@ -114,7 +114,7 @@
   opacity: 0.7;
 }
 
-// Message composer: popups stacked above a rounded field holding the Slate editor
+// Message composer: popups stacked above a rounded field holding the Slate editor and the emoji button (task 65)
 .chat-composer {
   position: relative;
 
@@ -125,6 +125,8 @@
 }
 
 .chat-composer__field {
+  display: flex;
+  align-items: flex-start;
   max-height: 10rem;
   overflow-y: auto;
   border-radius: 0.5rem;
@@ -140,10 +142,55 @@
 }
 
 .chat-composer__editor {
+  flex: 1 1 auto;
+  min-width: 0;
   min-height: 2.75rem;
   padding: 0.625rem 0.875rem;
   outline: none;
   line-height: 1.5;
+}
+
+// The emoji button (fableUpdates2 task 65) at the field's right end, level with the first line; sticky, so it stays in
+// view while a long message scrolls the field. The primary colour on hover and while the picker is open.
+.chat-composer__emoji {
+  position: sticky;
+  top: 0;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0.375rem 0.375rem 0 0;
+  padding: 0.25rem;
+  border-radius: 0.375rem;
+  color: oklch(var(--bc) / 0.6);
+  transition: color 0.15s, background-color 0.15s;
+
+  &:hover,
+  &--open {
+    color: oklch(var(--p));
+  }
+
+  &:hover {
+    background-color: oklch(var(--bc) / 0.08);
+  }
+
+  &:focus-visible {
+    outline: 2px solid oklch(var(--p));
+    outline-offset: 1px;
+  }
+}
+
+// The emoji picker's popup, the last of the popups above the field, against its right edge (the picker sizes itself,
+// emojiPicker.scss); a spinner while the picker first loads
+.chat-composer__emoji-popup {
+  align-self: flex-end;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.chat-composer__emoji-loading {
+  display: block;
+  margin: 1rem;
 }
 
 // Discord-style message rows: avatar gutter + content, grouped consecutive messages.
@@ -322,6 +369,71 @@
   color: oklch(var(--nc) / 0.9);
 }
 
+// A message of only one to five emotes (fableUpdates2 task 66): three times the size, the line height still the row's.
+// "(edited)", the lock and the tags are sized in rem and stay as they are; a custom emote's picture (.emote, in em)
+// grows with the text.
+.msg__body--emoji {
+  font-size: 3em;
+}
+
+// An address in a message (fableUpdates2 task 67): a link to it, in the theme's info colour (as the edit box's hint link)
+.msg__link {
+  color: oklch(var(--in));
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+// A message's pictures and sounds under its text (task 67): pictures at most 20rem tall and the chat's width, keeping
+// their shape; sound players as wide as the chat allows, up to 20rem. --small: a Pinned Messages card, a reply's hover
+// box, where pictures are 4rem tall.
+.msg-embeds {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.375rem;
+  margin-top: 0.25rem;
+
+  &__item {
+    display: block;
+    max-width: 100%;
+    line-height: 0;
+  }
+
+  &__picture {
+    display: block;
+    max-width: 100%;
+    max-height: 20rem;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    border-radius: var(--rounded-box, 0.5rem);
+    background-color: oklch(var(--nc) / 0.05);
+  }
+
+  &__audio {
+    width: 20rem;
+    max-width: 100%;
+    height: 2.5rem;
+  }
+
+  &--small {
+    gap: 0.25rem;
+
+    .msg-embeds__picture {
+      max-height: 4rem;
+      border-radius: var(--rounded-btn, 0.375rem);
+    }
+
+    .msg-embeds__audio {
+      width: 14rem;
+      height: 2rem;
+    }
+  }
+}
+
 .msg__edited {
   margin-left: 0.25rem;
   font-size: 0.625rem;
@@ -425,6 +537,13 @@
 
   &__emoji {
     font-size: 0.9375rem;
+  }
+
+  // A custom emote's picture (task 69), in place of the emoji
+  &__emote {
+    display: block;
+    width: 1.125rem;
+    height: 1.125rem;
   }
 
   &__count {
@@ -676,6 +795,16 @@
   font-weight: 600;
 }
 
+// The original's first picture, one line tall (task 67)
+.reply__thumb {
+  flex-shrink: 0;
+  height: 1rem;
+  width: auto;
+  max-width: 2rem;
+  object-fit: cover;
+  border-radius: 0.1875rem;
+}
+
 .reply__text {
   min-width: 0;
   overflow: hidden;
@@ -700,6 +829,52 @@
   box-shadow: 0 8px 16px color-mix(in srgb, var(--pu-shadow) 35%, transparent);
   cursor: default;
   white-space: normal;
+}
+
+// The warning before a link in a message opens (task 67), in the app's popup: the address with its site in bold, the
+// toggle to trust all of the game's links, Cancel and Go. Not "link-warning": DaisyUI has that class (a yellow link).
+.leave-site {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+
+  &__lead {
+    opacity: 0.8;
+  }
+
+  &__address {
+    padding: 0.5rem 0.75rem;
+    border-radius: var(--rounded-btn, 0.375rem);
+    background-color: oklch(var(--b2));
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+  }
+
+  &__site {
+    font-weight: 700;
+  }
+
+  &__trust {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.25rem;
+    cursor: pointer;
+  }
+
+  &__note {
+    font-size: 0.8125rem;
+    opacity: 0.6;
+  }
+
+  &__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+  }
 }
 
 // Popups stacked above the composer's field: reply bar on top, then command/mention options.
@@ -760,6 +935,11 @@
   .chat-options__item--active & {
     opacity: 0.85;
   }
+}
+
+// A custom emote's picture before its :name: in the ":" list (chatOptionHeader.tsx, fableUpdates2 task 69)
+.chat-options__image {
+  margin-right: 0.5rem;
 }
 
 .chat-reply-bar {

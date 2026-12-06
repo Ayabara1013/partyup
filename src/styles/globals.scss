@@ -548,6 +548,39 @@ body {
     }
 }
 
+// A custom emote's picture (fableUpdates2 task 69, emoteImage.tsx): a square a little taller than the text, the picture
+// fitted inside, so nothing moves while it loads. In a message and the chat box; a chip, the ":" list and GM Tools
+// set their own size.
+.emote {
+    display: inline-block;
+    width: 1.375em;
+    height: 1.375em;
+    object-fit: contain;
+    vertical-align: -0.3em;
+}
+
+// A custom emote in the chat box (badgeElement.tsx): its picture. Its :name: stays in the text for Slate, not shown.
+.emote-badge {
+    position: relative;
+    display: inline-block;
+    border-radius: 0.25rem;
+    user-select: none;
+
+    // The badge the cursor is on (arrowing onto it), as .mention--selected
+    &--selected {
+        box-shadow: 0 0 0 2px oklch(var(--p) / 0.6);
+    }
+
+    &__text {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+}
+
 // Right-click menu (contextMenuContext): an input-like surface, placed where the click was, one column of
 // text-base items. Was .pseudo-input (the surface) and .context-menu on the same element.
 .context-menu {

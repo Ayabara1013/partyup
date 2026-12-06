@@ -8,6 +8,8 @@ import {menuPositionStyle} from "@/components/ui/menuPosition";
 import {SUBTLE_BUTTON} from "@/components/ui/buttonClasses";
 import type {TagNode, TagSet} from "@/lib/assets/rollPrompts";
 import TagEditor from "@/app/play/[gameId]/_components/gmTools/tagEditor";
+import EmoteEditor from "@/app/play/[gameId]/_components/gmTools/emoteEditor";
+import GmOptionDialog from "@/app/play/[gameId]/_components/gmTools/gmOptionDialog";
 import {AskKind, AskTarget, usePromptDialog} from "@/app/play/[gameId]/_components/gmTools/promptDialog";
 import PermissionsMenu from "@/app/play/[gameId]/_components/gmTools/permissionsMenu";
 import {
@@ -160,22 +162,27 @@ export default function GMTools({
 
               <div className="gm-tab" role="tabpanel" id={`${tabsId}-other`} aria-labelledby={`${tabsId}-other-tab`}
                    hidden={tab !== `other`}>
-                <ModifierControls game={game} players={players} roster={roster} modifierUse={modifierUse}/>
+                {/* One button per option, each opening it in a dialog (task 70, gmOptionDialog.tsx) */}
+                <div className="gm-options">
+                  <ModifierControls game={game} players={players} roster={roster} modifierUse={modifierUse}/>
 
-                <TagEditor gameId={game.id} nodes={tagNodes} onChanged={onTagsChanged}/>
+                  <TagEditor gameId={game.id} nodes={tagNodes} onChanged={onTagsChanged}/>
 
-                {graveyard.length > 0 &&
-                  <details className="gm-grave">
-                      <summary>Graveyard ({graveyard.length})</summary>
-                      <ul>
-                          {graveyard.map((c) =>
-                              <li key={c.id}>
-                                  <span className="gm-grave__name">{c.name}</span>
-                                  <span className="panel__hint"> · {players.find((p) => p.id === c.ownerUid)?.name ?? `former player`}</span>
-                              </li>)}
-                      </ul>
-                  </details>
-                }
+                  {/* The game's custom emotes (task 69), read from the play page's list (emotesContext.tsx) */}
+                  <EmoteEditor gameId={game.id}/>
+
+                  {graveyard.length > 0 &&
+                    <GmOptionDialog name="Graveyard" count={graveyard.length} className="gm-grave">
+                        <ul>
+                            {graveyard.map((c) =>
+                                <li key={c.id}>
+                                    <span className="gm-grave__name">{c.name}</span>
+                                    <span className="panel__hint"> · {players.find((p) => p.id === c.ownerUid)?.name ?? `former player`}</span>
+                                </li>)}
+                        </ul>
+                    </GmOptionDialog>
+                  }
+                </div>
               </div>
             </div>
         </section>
@@ -208,7 +215,8 @@ type ModifierControlsProps = {
 
 // "Modifiers": the party's and each character's modifiers, and a form to add one. The roll function spends uses and
 // deletes a modifier on its last one, which Realtime can't report on a filtered channel (structure doc gotcha 9), so
-// the list loads again when opened, after the GM's changes, and when a new result used a modifier (modifierUse).
+// the list loads again when its dialog opens (task 70), after the GM's changes, and when a new result used a modifier
+// (modifierUse).
 function ModifierControls({game, players, roster, modifierUse}: ModifierControlsProps) {
     const [list, setList] = useState<TagModifier[] | null>(null);
     const [version, setVersion] = useState(0); // bumped to load again
@@ -242,13 +250,7 @@ function ModifierControls({game, players, roster, modifierUse}: ModifierControls
     };
 
     return (
-        <details className="gm-modifiers" onToggle={(e) => {
-            if (e.currentTarget.open) reload();
-        }}>
-            <summary>
-                Modifiers
-                <span className="gm-modifiers__count">{list ? list.length : `…`}</span>
-            </summary>
+        <GmOptionDialog name="Modifiers" count={list ? list.length : `…`} className="gm-modifiers" onOpen={reload}>
             {list && list.length === 0 && <p className="panel__hint">None. Bless, Guidance and the like go here.</p>}
             {groups.map((group) =>
                 <div key={group.characterId ?? `party`} className="gm-modifiers__group">
@@ -274,7 +276,7 @@ function ModifierControls({game, players, roster, modifierUse}: ModifierControls
                 </div>)}
             <ModifierForm gameId={game.id} presets={game.system === `dnd5e` ? PRESETS_5E : []} targets={targets}
                           onAdded={reload}/>
-        </details>
+        </GmOptionDialog>
     );
 }
 

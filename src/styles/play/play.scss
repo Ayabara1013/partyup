@@ -315,6 +315,32 @@
   }
 }
 
+// GM Tools, Other tab (fableUpdates2 task 70): one button per option (Modifiers, Tags, Emotes, Graveyard), each opening
+// it in a dialog (gmOptionDialog.tsx). __button: a btn with subtle-button; __count: the option's count, after its name
+.gm-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+
+  &__count {
+    font-weight: 400;
+    opacity: 0.75;
+  }
+}
+
+// An Other tab option's dialog (task 70), on DaisyUI's modal with the app's popup's look (popup-modal). It stays in the
+// page when closed so its forms are kept; DaisyUI draws a closed <dialog class="modal"> as an invisible grid, so it is
+// hidden too, and its fields can't be reached with Tab. __box: the modal-box, wider than DaisyUI's 32rem for the forms
+.gm-dialog {
+  &:not([open]) {
+    visibility: hidden;
+  }
+
+  &__box {
+    max-width: 40rem;
+  }
+}
+
 // GM Tools: the Graveyard list of dead characters
 .gm-grave {
   margin-top: 0.25rem;
@@ -323,12 +349,6 @@
   // A dead character's name, before " · player"
   &__name {
     font-weight: 600;
-  }
-
-  summary {
-    cursor: pointer;
-    font-weight: 600;
-    opacity: 0.75;
   }
 
   ul {
@@ -344,18 +364,6 @@
 .gm-modifiers {
   margin-top: 0.5rem;
   font-size: 0.875rem;
-
-  summary {
-    cursor: pointer;
-    font-weight: 600;
-    opacity: 0.75;
-  }
-
-  // How many, after "Modifiers"
-  &__count {
-    margin-left: 0.5rem;
-    font-weight: 400;
-  }
 
   .panel__hint {
     margin-top: 0.25rem;
@@ -422,18 +430,6 @@
 .gm-tags {
   margin-top: 0.5rem;
   font-size: 0.875rem;
-
-  summary {
-    cursor: pointer;
-    font-weight: 600;
-    opacity: 0.75;
-  }
-
-  // How many live ones, after "Tags"
-  &__count {
-    margin-left: 0.5rem;
-    font-weight: 400;
-  }
 
   .panel__hint {
     margin-top: 0.25rem;
@@ -504,6 +500,84 @@
   &__preview {
     flex-basis: 100%;
     opacity: 0.75;
+  }
+
+  &__add {
+    flex-shrink: 0;
+  }
+}
+
+// GM Tools: Emotes (fableUpdates2 task 69, emoteEditor.tsx), the game's custom emotes and the form to add one; laid
+// out as Tags above
+.gm-emotes {
+  margin-top: 0.5rem;
+  font-size: 0.875rem;
+
+  .panel__hint {
+    margin-top: 0.25rem;
+  }
+
+  &__list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    margin-top: 0.375rem;
+  }
+
+  // One emote: its picture, its :name: (or the rename field), then its buttons or the delete question
+  &__item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  // Larger than in a message
+  &__image {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+
+  &__name {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.75rem;
+  }
+
+  // Renaming in place: the field and Save / Cancel
+  &__rename {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+
+    .field__input {
+      width: 12rem;
+      max-width: 100%;
+    }
+  }
+
+  // "Delete :name:? …" with Delete / Cancel
+  &__confirm {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+  }
+
+  &__form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+
+    .field {
+      flex: 1 1 8rem;
+      min-width: 0;
+    }
+  }
+
+  &__file {
+    width: 100%;
   }
 
   &__add {

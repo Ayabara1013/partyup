@@ -1,9 +1,11 @@
 import {memo, useEffect, useRef} from "react";
+import EmoteImage from "@/components/ui/emoteImage";
 
 export type ChatOption = {
     name: string;
     value: string;
     note?: string; // a short hint after the name (the GM's /prompt steps, fableUpdates2 task 58)
+    image?: string; // a custom emote's picture, before its name (the ":" list, task 69)
 };
 
 type ChatOptionHeaderProps = {
@@ -44,6 +46,8 @@ function ChatOptionHeader({title, list, highlightIndex, onSelect}: ChatOptionHea
                     // Keep focus in the editor while clicking an option
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => onSelect(i)}>
+                    {item.image && <EmoteImage name={item.name.replace(/^:|:$/g, ``)} url={item.image}
+                                               className="emote chat-options__image"/>}
                     {item.name}
                     {item.note && <span className="chat-options__note">{item.note}</span>}
                 </button>

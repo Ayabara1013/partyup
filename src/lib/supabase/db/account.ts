@@ -20,6 +20,14 @@ const supabaseAccount = {
             if (error) return undefined;
             return data ? objectToCamel(data) as { customCss: string, updatedAt: string } : null;
         },
+        // The games whose chat links open without the warning (fableUpdates2 task 67; user_settings.trusted_link_games,
+        // read only by its owner). An empty list while there is no row, undefined on an error.
+        trustedLinkGames: async (userId: string): Promise<string[] | undefined> => {
+            const {data, error} = await supabase.from(`user_settings`).select(`trusted_link_games`)
+                .eq(`user_id`, userId).maybeSingle();
+            if (error) return undefined;
+            return (data?.trusted_link_games as string[] | undefined) ?? [];
+        },
     },
     set: {
         // The user's chat colour (#rrggbb) or null for none. The database lets a user change only their own colour
@@ -49,6 +57,19 @@ const supabaseAccount = {
                 return false;
             }
             return true;
+        },
+        // Trusts a game's chat links, or stops (task 67). Reads the list again first, so a game trusted in another tab
+        // stays, then saves only that column (the theme isn't touched). The new list, or null when it couldn't be saved.
+        trustLinks: async (userId: string, gameId: string, on: boolean): Promise<string[] | null> => {
+            const current = await supabaseAccount.get.trustedLinkGames(userId);
+            if (current) {
+                const list = on ? [...current.filter((id) => id !== gameId), gameId] : current.filter((id) => id !== gameId);
+                const {error} = await supabase.from(`user_settings`)
+                    .upsert({user_id: userId, trusted_link_games: list}, {onConflict: `user_id`});
+                if (!error) return list;
+            }
+            toast.error(on ? `Could not trust this game's links.` : `Could not stop trusting this game's links.`);
+            return null;
         },
     },
     live: {

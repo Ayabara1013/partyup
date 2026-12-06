@@ -2,6 +2,8 @@
 
 import {Fragment, useEffect, useRef, useState} from "react";
 import ChatMessageRenderer from "@/app/play/[gameId]/_components/chat/message/chatMessageRenderer";
+import MessageEmbeds from "@/app/play/[gameId]/_components/chat/message/messageEmbeds";
+import {isLinkOnly} from "@/lib/util/links";
 import {supabaseInGame} from "@/lib/supabase/db/inGame";
 import Avatar from "@/components/ui/avatar";
 import {summarizeDiceLog} from "@/lib/supabase/util/diceLog";
@@ -95,6 +97,8 @@ function PinnedCard({message, game, canUnpin, results, onJump}: {
     const avatarUrl = message.system ? null : findAuthor(game, message.playerId)?.imageUrl;
     const dice = message.system ? summarizeDiceLog(message.log) : null;
     const time = message.createdAt ? formatDiscordTime(new Date(message.createdAt)) : ``;
+    // Its pictures and sounds, small (task 67); only those for a message that is just one such link
+    const linkOnly = isLinkOnly(message.messageText ?? ``);
 
     return (
         <div className="pinned__card">
@@ -110,8 +114,9 @@ function PinnedCard({message, game, canUnpin, results, onJump}: {
                     <time className="msg__time">{time}</time>
                 </div>
                 <div className="msg__body">
-                    <ChatMessageRenderer messageText={message.messageText} players={gameMembers(game)}/>
+                    {!linkOnly && <ChatMessageRenderer messageText={message.messageText} players={gameMembers(game)}/>}
                 </div>
+                <MessageEmbeds text={message.messageText ?? ``} small linkOnly={linkOnly}/>
                 {dice && (dice.error
                     ? <div className="msg__dice msg__dice--error">{dice.error}</div>
                     : <div className="msg__dice">

@@ -253,6 +253,10 @@ function Chat({channel, description, pins, composer, notice = null, children}: {
                               {/* Slate's placeholder, as it draws it */}
                               <span style={{opacity: 0.333, pointerEvents: `none`, userSelect: `none`}}>Message #{channel}</span>
                           </div>
+                          {/* The emoji button (fableUpdates2 task 65), inert like the rest of the sample */}
+                          <button type="button" className="chat-composer__emoji" aria-label="Emoji" tabIndex={-1}>
+                              <SmileIcon/>
+                          </button>
                       </div>
                   </div>}
                 {notice && <div className="chat-window__notice">{notice}</div>}
@@ -392,6 +396,19 @@ function PinIcon() {
              strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M12 17v5"/>
             <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
+        </svg>
+    );
+}
+
+// Lucide "smile" icon (ISC license), as the chat box's emoji button (chatInput.tsx)
+function SmileIcon() {
+    return (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+             strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"/>
+            <path d="M8 14s1.5 2 4 2 4-2 4-2"/>
+            <line x1="9" x2="9.01" y1="9" y2="9"/>
+            <line x1="15" x2="15.01" y1="9" y2="9"/>
         </svg>
     );
 }

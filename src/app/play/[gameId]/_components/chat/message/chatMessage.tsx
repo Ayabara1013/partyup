@@ -4,7 +4,10 @@ import {PlayerCardTrigger} from "@/app/play/[gameId]/_components/player/playerCa
 import ChatMessageEditor from "@/app/play/[gameId]/_components/chat/message/chatMessageEditor";
 import Avatar from "@/components/ui/avatar";
 import type {StoryMenuInfo} from "@/app/play/[gameId]/_components/chat/message/storyTagMenu";
-import {authorName, findAuthor, formatDiscordTime, gameMembers, mentionToken} from "@/app/play/[gameId]/_components/chat/message/messageUtil";
+import {authorName, findAuthor, formatDiscordTime, gameMembers, isBigEmoteText, mentionToken} from "@/app/play/[gameId]/_components/chat/message/messageUtil";
+import {useGameEmotes} from "@/app/play/[gameId]/_components/emotesContext";
+import MessageEmbeds from "@/app/play/[gameId]/_components/chat/message/messageEmbeds";
+import {isLinkOnly} from "@/lib/util/links";
 import type {Prompt, PromptState, TagSet} from "@/lib/assets/rollPrompts";
 import type {CachedMessage} from "@/lib/util/localStorage";
 import type {PlayerPermission} from "@/lib/supabase/db/character";
@@ -210,18 +213,29 @@ function MessageHeader({authorId, system, name, time, timeTitle}: {
     );
 }
 
-// The message's text, then "(edited)", the lock, DELETED and GM ONLY when they apply
+// The message's text, then "(edited)", the lock, DELETED and GM ONLY when they apply; under it, its pictures and sounds
 function MessageBody({message, members, gmOnly}: {
     message: ChatMessageProps[`message`], members: ReturnType<typeof gameMembers>, gmOnly: ReactNode,
 }) {
+    // Only one to five emotes: drawn at three times the size (task 66). A custom emote the game no longer has counts as
+    // text once the game's emotes have loaded.
+    const {byId, loaded} = useGameEmotes();
+    const text = message.messageText ?? ``;
+    const big = !message.deleted && isBigEmoteText(text, loaded ? (id) => byId.has(id) : undefined);
+    // Only a link to a picture or a sound: only the picture or player (task 67)
+    const linkOnly = isLinkOnly(text);
     return (
-        <div className="msg__body">
-            <ChatMessageRenderer messageText={message.messageText} players={members}/>
-            {message.editedAt && <span className="msg__edited">(edited)</span>}
-            {message.locked && <span className="msg__locked" title="Locked">🔒</span>}
-            {message.deleted && <span className="msg__tag msg__tag--deleted">DELETED</span>}
-            {gmOnly}
-        </div>
+        <>
+            <div className={`msg__body ${big ? `msg__body--emoji` : ``}`}>
+                {!linkOnly && <ChatMessageRenderer messageText={message.messageText} players={members}/>}
+                {message.editedAt && <span className="msg__edited">(edited)</span>}
+                {message.locked && <span className="msg__locked" title="Locked">🔒</span>}
+                {message.deleted && <span className="msg__tag msg__tag--deleted">DELETED</span>}
+                {gmOnly}
+            </div>
+            {/* Outside .msg__body, whose last div is drawn inline so "(edited)" follows the text */}
+            <MessageEmbeds text={text} linkOnly={linkOnly}/>
+        </>
     );
 }
 

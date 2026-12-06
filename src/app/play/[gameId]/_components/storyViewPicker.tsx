@@ -12,11 +12,11 @@ export type HeaderView = {
 
 // What is open while Escape should close it instead of leaving the view: the app's popup (popupModalContext.tsx), the
 // message menu (contextMenuContext.tsx, which also takes the key), the chat box's suggestion list, the GM's story tags
-// menu, a Pinned list, the player card, a message being edited, a search-select's list. Each is in the page only while
-// open.
+// menu, a Pinned list, the player card, a message being edited, a search-select's list, the chat box's emoji picker
+// (task 65). Each is in the page only while open.
 const OPEN_SELECTORS = [
     `dialog[open]`, `.context-menu`, `.chat-options`, `.gm-story__panel`, `.pinned__popover`, `.player-card`,
-    `.msg__editor`, `.search-select__list`,
+    `.msg__editor`, `.search-select__list`, `.chat-composer__emoji-popup`,
 ].join(`, `);
 
 // The story tag view (task 59), in the game's header for every member: "View", a dropdown of the game's acts, books or
