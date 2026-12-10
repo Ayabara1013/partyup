@@ -7,7 +7,8 @@ import {type LiveHandle, openLive} from "@/lib/supabase/util/liveChannel";
 
 // The message columns the chat reads (useGameMessages trims realtime rows to the same fields)
 const MESSAGE_COLUMNS = `id, created_at, updated_at, edited_at, player_id, channel, message_text, log, system,
-    deleted, is_pinned, reply_to, locked, tags, prompt_tag_id, visible_to, reactions, gm_hidden_until`;
+    deleted, is_pinned, reply_to, locked, tags, prompt_tag_id, visible_to, reactions, gm_hidden_until, revealed_to,
+    revealed_at`;
 
 // Pages are read until one comes back empty, so a lower "Max rows" setting (1000 on 2026-11-12) still works
 const MESSAGE_PAGE_SIZE = 1000;
@@ -165,6 +166,15 @@ const supabaseInGame = {
                 return null;
             }
             return Array.isArray(data) ? data : [];
+        },
+        // Reveals your prompt (fableUpdates2 task 89): to the GM (your prompt still hidden from the GM, task 88) or to
+        // everyone (its answers, their dice results and a hidden DC's note). The database function reveal_prompt checks
+        // that you sent it and that something is still hidden, and changes the rows, which come back on the chat's
+        // channel. False on a refusal (its sentence in a toast).
+        revealPrompt: async (messageId: string, to: `gm` | `everyone`): Promise<boolean> => {
+            const {error} = await supabase.rpc(`reveal_prompt`, {p_message_id: messageId, p_to: to});
+            if (error) toast.error(error.message);
+            return !error;
         },
     },
     edit: {

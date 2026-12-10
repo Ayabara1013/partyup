@@ -90,6 +90,18 @@
     margin-top: 0.25rem;
   }
 
+  // Under someone else's card (fableUpdates2 task 96): "Add friend", "Accept friend request", or where you stand (a
+  // .panel__hint), inset as the character
+  // "Message" (task 97), then "Add friend", "Accept friend request" or where you stand
+  &__friend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0 0.625rem 0.625rem;
+    padding: 0 0.125rem;
+  }
+
   &__character-name {
     @apply text-primary;
     font-size: 1.125rem;

@@ -2,8 +2,8 @@ import {useMemo} from "react";
 import {createdMs} from "@/lib/supabase/util/msgArrayManipulation";
 import type {CachedMessage} from "@/lib/util/localStorage";
 import {
-    askedPlayers, AttackRoll, CountedRoll, hiddenDcNote, isRollCommand, needsRoster, playerPromptRefusal, PromptSeat,
-    PromptState, readPrompt, rollAsPlayer, rollNumbers, rollOutcome, TagSet, weaponOfRoll
+    askedPlayers, AttackRoll, CountedRoll, hiddenDcNote, isRollCommand, needsRoster, playerPromptRefusal, PromptReveal,
+    PromptSeat, PromptState, readPrompt, rollAsPlayer, rollNumbers, rollOutcome, TagSet, weaponOfRoll
 } from "@/lib/assets/rollPrompts";
 import type {Prompt} from "@/lib/assets/rollPrompts";
 import type {RosterEntry} from "@/lib/supabase/db/character";
@@ -57,9 +57,19 @@ export function usePromptStates(
     // except one with what playerPromptRefusal names, which is a plain message; it never asks its prompter or the GM
     // (picked players who are only those: a plain message), and the prompter can't claim their own open prompt. Their
     // prompt message can still answer someone else's reply prompt.
+    // Task 89: a prompt its sender revealed to everyone counts like a GM-only one (its rows are no longer GM-only): a
+    // secret prompt or a passive check stays a card, and the GM's note still gives a hidden DC, now to every reader.
+    // The reader's own prompts also get what their Reveal buttons need, read from the rows the database function
+    // reveal_prompt would change: the prompt; its rolls (the GM's "as" ones too), or for a reply or choice prompt the
+    // replies of players other than its sender and the GM; the dice results replying to those; an attack's damage rolls
+    // replying to its results and their results; the GM's DC note on their own prompt. Any of them with a visible_to list
+    // or a hiding time (deleted ones too, not your own copies still sending or not sent) is still hidden; the reader
+    // has only rows they can read, as the function changes only those.
     const {promptStates, dcNotes} = useMemo(() => {
         const states = new Map<string, PromptState>();
         const dcNotes = new Set<string>();
+        // The reader's own prompts' messages (task 89)
+        const ownPrompts = new Map<string, CachedMessage>();
         const seated = new Set(seats.map((seat) => seat.id));
         const replyPrompts: { id: string, at: number }[] = [];
         // Attack rolls by their message id, and the same rolls by their result's id (task 37)
@@ -109,15 +119,19 @@ export function usePromptStates(
             const byGm = by === game.gmUid;
             const passive = !(`verb` in prompt) && !!prompt.passive;
             if ((needsRoster(prompt.target) || passive) && !rosterReady) return false;
-            if (!(`verb` in prompt) && (prompt.visibility === `secret` || passive) && !Array.isArray(m.visibleTo)) return false;
+            const revealed: PromptReveal | null = (m.revealedTo === `gm` || m.revealedTo === `everyone`) && m.revealedAt
+                ? {to: m.revealedTo, at: m.revealedAt} : null;
+            if (!(`verb` in prompt) && (prompt.visibility === `secret` || passive) && !Array.isArray(m.visibleTo)
+                && revealed?.to !== `everyone`) return false;
             const found = passive && prompt.target.kind === `open`
                 ? {ids: seats.map((seat) => seat.id), open: false}
                 : askedPlayers(prompt.target, byGm ? seats : seats.filter((seat) => seat.id !== by));
             if (!found) return false;
             const ids = byGm ? found.ids : found.ids.filter((id) => id !== by && id !== game.gmUid);
             if (!byGm && prompt.target.kind === `players` && ids.length === 0) return false;
+            if (userId && by === userId && !m.sendState) ownPrompts.set(m.id, m);
             states.set(m.id, {
-                prompt, by, asked: ids, open: found.open, answers: new Map(), key: ``,
+                prompt, by, asked: ids, open: found.open, answers: new Map(), key: ``, revealed,
                 // An attack without a weapon: the reader picks from their own (task 37)
                 ...(!(`verb` in prompt) && prompt.attack && prompt.attack.weapon === null ? {weapons: myWeapons} : {}),
                 // A passive check's values (task 32): only Perception has one
@@ -175,7 +189,8 @@ export function usePromptStates(
                 }
                 // The GM's hidden-DC note (task 32): the first one gives the DC; left out of the chat unless "Not sent"
                 const noted = m.replyTo ? states.get(m.replyTo) : undefined;
-                const noteDc = noted && !(`verb` in noted.prompt) && noted.prompt.hiddenDc && Array.isArray(m.visibleTo)
+                const noteDc = noted && !(`verb` in noted.prompt) && noted.prompt.hiddenDc
+                && (Array.isArray(m.visibleTo) || noted.revealed?.to === `everyone`)
                     ? hiddenDcNote(m.messageText) : null;
                 if (noted && noteDc !== null) {
                     if (m.sendState !== `failed`) dcNotes.add(m.id);
@@ -222,9 +237,37 @@ export function usePromptStates(
                 ? rollOutcome(tags.system, dc, roll.total, roll.natural) : null;
         }
 
+        // What the reader's own prompts' Reveal buttons need (task 89)
+        if (ownPrompts.size > 0) {
+            const replies = new Map<string, CachedMessage[]>();
+            for (const m of messages) {
+                if (!m.replyTo || m.sendState) continue;
+                const list = replies.get(m.replyTo);
+                if (list) list.push(m);
+                else replies.set(m.replyTo, [m]);
+            }
+            const repliesTo = (rows: CachedMessage[], keep: (m: CachedMessage) => boolean) =>
+                rows.flatMap((row) => (replies.get(row.id) ?? []).filter(keep));
+            const hidden = (m: CachedMessage) => Array.isArray(m.visibleTo) || !!m.gmHiddenUntil;
+            for (const [id, m] of ownPrompts) {
+                const state = states.get(id)!;
+                const talk = `verb` in state.prompt;
+                const answers = repliesTo([m], (r) => !r.system && (talk
+                    ? !isRollCommand(r.messageText) && r.playerId !== m.playerId && r.playerId !== game.gmUid
+                    : isRollCommand(r.messageText)
+                        || (m.playerId === game.gmUid && r.playerId === game.gmUid && hiddenDcNote(r.messageText) !== null)));
+                const results = repliesTo(answers, (r) => !!r.system);
+                const damage = !(`verb` in state.prompt) && state.prompt.attack
+                    ? repliesTo(results, (r) => !r.system && isRollCommand(r.messageText)) : [];
+                const rows = [m, ...answers, ...results, ...damage, ...repliesTo(damage, (r) => !!r.system)];
+                state.gmHiddenUntil = m.gmHiddenUntil ? Date.parse(m.gmHiddenUntil) : null;
+                state.stillHidden = rows.some(hidden);
+            }
+        }
+
         // The key also carries what a roll card asks for, so a card redraws when the tree has loaded (a renamed tag), an
-        // attack card's rolls and the reader's weapons (task 37), the other roll cards' rolls (task 29), and a hidden DC
-        // and passive values (task 32)
+        // attack card's rolls and the reader's weapons (task 37), the other roll cards' rolls (task 29), a hidden DC
+        // and passive values (task 32), and the reveal and what its buttons need (task 89)
         for (const state of states.values()) {
             const answers = [...state.answers].map(([playerId, value]) => `${playerId}=${value}`).join(`,`);
             const asks = `verb` in state.prompt ? `` : `${state.prompt.label}|${state.prompt.formula}`;
@@ -232,9 +275,10 @@ export function usePromptStates(
             const weapons = state.weapons === undefined ? `` : JSON.stringify(state.weapons);
             const rolls = state.rolls ? JSON.stringify([...state.rolls]) : ``;
             const secrets = `${state.hiddenDc ?? ``}|${state.passives ? JSON.stringify([...state.passives]) : ``}`;
-            state.key = `${state.open ? `open` : state.asked.join(`,`)}|${answers}|${asks}|${attacks}|${weapons}|${rolls}|${secrets}`;
+            const reveal = `${state.revealed?.to ?? ``}@${state.revealed?.at ?? ``}|${state.gmHiddenUntil ?? ``}|${state.stillHidden ?? ``}`;
+            state.key = `${state.open ? `open` : state.asked.join(`,`)}|${answers}|${asks}|${attacks}|${weapons}|${rolls}|${secrets}|${reveal}`;
         }
         return {promptStates: states, dcNotes};
-    }, [messages, game.gmUid, tags, seats, rosterReady, myWeapons, perceptions]);
+    }, [messages, game.gmUid, tags, seats, rosterReady, myWeapons, perceptions, userId]);
     return {promptStates, dcNotes};
 }

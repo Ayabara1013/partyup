@@ -2,7 +2,7 @@ import {useState} from "react";
 import {PlayerCardTrigger} from "@/app/play/[gameId]/_components/player/playerCard";
 import {supabaseInGame} from "@/lib/supabase/db/inGame";
 import {TalkPrompt, timeLeftText} from "@/lib/assets/rollPrompts";
-import {AskedHeading, AskedLines, playerName, PromptCardProps, promptPeople, useDeadlineNow} from "@/app/play/[gameId]/_components/chat/message/prompt/promptCardParts";
+import {AskedHeading, AskedLines, playerName, PromptCardProps, promptPeople, PromptReveal, useDeadlineNow} from "@/app/play/[gameId]/_components/chat/message/prompt/promptCardParts";
 
 type TalkPromptCardProps = PromptCardProps & {
     prompt: TalkPrompt;
@@ -16,7 +16,8 @@ type TalkPromptCardProps = PromptCardProps & {
 // without the stick, in Open only while not muted. Once answered: "Answered", or the pick (highlighted among the
 // options). A choice to a group (task 28): a line per asked player with their pick, "Waiting" or "Time's up"; open: the
 // first pick claims it. Time left and "Time's up" as for a roll prompt; the GM also sees the words this version doesn't
-// use.
+// use. Task 89: the reveal's line and the sender's Reveal buttons close the card (PromptReveal): a player's reply
+// prompt hidden from the GM (task 88) is revealed to the GM or to everyone with the asked player's answers.
 export default function TalkPromptCard(
     {prompt, state, messageId, channels, game, userId, isGm, canTalk, edited, deleted, sentAt, gmOnly, onAnswer}: TalkPromptCardProps
 ) {
@@ -102,6 +103,7 @@ export default function TalkPromptCard(
                                     action={canPick ? <span>Pick an option</span> : mine ? muted : <span>Waiting</span>}/>
                         {!done && !expired && time && <div className="msg__prompt-status">{time}</div>}
                     </>}
+            <PromptReveal state={state} game={game} userId={userId} messageId={messageId} deleted={deleted}/>
         </div>
     );
 }

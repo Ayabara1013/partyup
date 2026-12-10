@@ -24,8 +24,8 @@ const FORMULA_RE = /^[^[\]]*(\[[^[\]]+\][^[\]]*)*$/;
 
 // What a tag rolls, as its prompt sends it
 const rollsText = (n: Pick<TagNode, `formula` | `roll` | `label`>) => n.formula ?? `1d20 + [${n.roll ?? n.label.toLowerCase()}]`;
-// A node in a list of choices: indented by its depth, with its path ("Constitution save (save>con)")
-const optionText = (n: TagNode) => `${`  `.repeat(n.path.split(`>`).length - 1)}${n.label} (${n.path})`;
+// A node in a list of choices: indented by its depth, with its path ("Constitution save (save.con)")
+const optionText = (n: TagNode) => `${`  `.repeat(n.path.split(`.`).length - 1)}${n.label} (${n.path})`;
 const byPath = (a: TagNode, b: TagNode) => a.path.localeCompare(b.path);
 
 type TagEditorProps = {
@@ -135,7 +135,7 @@ function TagForm({gameId, nodes, onAdded}: TagFormProps) {
     const cores = nodes.filter((n) => n.layer === `core`).sort(byPath);
     const parent = parents.find((n) => n.id === parentId);
     const level = levelOf(label);
-    const path = level ? (parent ? `${parent.path}>${level}` : level) : ``;
+    const path = level ? (parent ? `${parent.path}.${level}` : level) : ``;
 
     const add = async (e: FormEvent) => {
         e.preventDefault();

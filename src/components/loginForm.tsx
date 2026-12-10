@@ -3,11 +3,13 @@
 import {useState} from 'react'
 import {supabase} from '@/lib/supabase/client/client'
 
-type Provider = `github` | `google`;
+type Provider = `google` | `discord` | `github`;
 
+// In the order shown (Discord since fableUpdates2 task 92; each is turned on in the Supabase dashboard)
 const PROVIDERS: { id: Provider, label: string }[] = [
-    {id: `github`, label: `Continue with GitHub`},
     {id: `google`, label: `Continue with Google`},
+    {id: `discord`, label: `Continue with Discord`},
+    {id: `github`, label: `Continue with GitHub`},
 ];
 
 // `next`: where to go after signing in (already checked by safeNextPath on the page)
@@ -19,7 +21,7 @@ export function LoginForm({next}: { next: string }) {
         setPending(provider)
         setError(null)
 
-        // Both providers return through /auth/oauth, which finishes sign-in and redirects to `next`
+        // Every provider returns through /auth/oauth, which finishes sign-in and redirects to `next`
         const {error} = await supabase.auth.signInWithOAuth({
             provider,
             options: {redirectTo: `${window.location.origin}/auth/oauth?next=${encodeURIComponent(next)}`},

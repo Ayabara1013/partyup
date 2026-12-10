@@ -26,8 +26,8 @@ export type NewTag = {
 const supabaseTags = {
     get: {
         // A game's nodes: the core, its system's pack at the version the game pins (game.pack_version, read here so a
-        // games list cached before the column existed still works), and its homebrew. Paths come back with ".";
-        // they are shown with ">". Null on an error (the caller keeps the tags in the code).
+        // games list cached before the column existed still works), and its homebrew. Paths come back with ".", and
+        // are shown that way (task 90). Null on an error (the caller keeps the tags in the code).
         tree: async (gameId: string): Promise<TagNode[] | null> => {
             const {data: game, error: gameError} = await supabase.from(`game`)
                 .select(`system, pack_version`).eq(`id`, gameId).single();
@@ -47,7 +47,7 @@ const supabaseTags = {
             return (data as TagRow[]).map((row): TagNode => ({
                 id: row.id,
                 layer: row.game_id ? `homebrew` : row.system_id ? `pack` : `core`,
-                path: String(row.path).replace(/\./g, `>`),
+                path: String(row.path),
                 label: row.label,
                 aliases: Array.isArray(row.aliases) ? row.aliases : [],
                 roll: typeof row.defaults?.roll === `string` ? row.defaults.roll : null,

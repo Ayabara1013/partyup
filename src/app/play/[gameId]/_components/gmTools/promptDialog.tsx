@@ -214,11 +214,11 @@ function PromptDialog({game, tags, target, start, onClose}: PromptDialogProps) {
     // its parent (Concentration under Constitution save); a group with one tag is that tag (Initiative, Perception)
     const group = (g: RollGroup) => {
         if (g.tags.length === 1) return entry(g.label, g.label, tagChoice(g.tags[0]));
-        const top = Math.min(...g.tags.map((t) => t.path.split(`>`).length));
+        const top = Math.min(...g.tags.map((t) => t.path.split(`.`).length));
         return (
             <details key={g.label} className="prompt-dialog__group">
                 <summary>{g.label}</summary>
-                {g.tags.map((t) => entry(t.path, t.label, tagChoice(t), {nested: t.path.split(`>`).length > top}))}
+                {g.tags.map((t) => entry(t.path, t.label, tagChoice(t), {nested: t.path.split(`.`).length > top}))}
             </details>
         );
     };

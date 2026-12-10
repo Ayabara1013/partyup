@@ -56,7 +56,7 @@ export const schemeOptions = (word: StoryWord): { value: StoryScheme, label: str
     {value: `none`, label: `Off`},
     {value: `top`, label: `${word} only`},
     {value: `chapter`, label: `Chapter only`},
-    {value: `top_chapter`, label: `${word} > Chapter`},
+    {value: `top_chapter`, label: `${word} - Chapter`},
 ];
 
 // A message's names: what follows the first colon of its first `top:` and `chapter:` entries
@@ -81,11 +81,11 @@ export function withStory(tags: unknown, change: { top?: string | null, chapter?
     return [...(top ? [TOP + top] : []), ...(chapter ? [CHAPTER + chapter] : []), ...rest];
 }
 
-// What a way shows for these tags: "Book 1 > Chapter 2", one of the two, or "" (off, or nothing it shows)
+// What a way shows for these tags: "Book 1 - Chapter 2", one of the two, or "" (off, or nothing it shows)
 export function storyLabel(tags: unknown, scheme: StoryScheme): string {
     if (scheme === `none`) return ``;
     const {top, chapter} = messageStory(tags);
-    return [showsTop(scheme) ? top : null, showsChapter(scheme) ? chapter : null].filter(Boolean).join(` > `);
+    return [showsTop(scheme) ? top : null, showsChapter(scheme) ? chapter : null].filter(Boolean).join(` - `);
 }
 
 // The game's current names as a way shows them ("" while off or unset)
@@ -108,13 +108,13 @@ export function storyNames(messages: Iterable<CachedMessage>, current?: StoryTag
 }
 
 // One entry of the story tag view (fableUpdates2 task 59): what the dropdown shows, and which messages it takes in. With
-// "Act > Chapter" an act's (or book's) entry has `top` and takes in all its chapters; any other entry takes in the
+// "Act - Chapter" an act's (or book's) entry has `top` and takes in all its chapters; any other entry takes in the
 // messages the way shows the same label for. key: the entry's identity, with the way in it (an act's entry and a
 // chapter-only one can share a label; after the GM changes the way, no old key is listed, so a view in use ends).
 export type StoryView = { key: string, label: string, top?: string };
 
 // The view's entries (task 59): from these messages (oldest first; deleted ones left out), then the current names, in
-// order of first use. "Act > Chapter": each act, then its chapters under it; a chapter with no act on its own. None
+// order of first use. "Act - Chapter": each act, then its chapters under it; a chapter with no act on its own. None
 // while the way is off (the chats then show no tags). A dice result whose /roll is here goes with the roll, as the chats
 // draw it inside the roll's row (task 43, attachedResults.ts): only the roll's tags count.
 export function storyViews(messages: readonly CachedMessage[], story: StoryTags): StoryView[] {

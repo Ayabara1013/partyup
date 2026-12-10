@@ -3,14 +3,16 @@
 import '@/styles/user.scss';
 import {useAuthManager} from "@/app/(context)/authContext";
 
-// Bare-bones profile: what the signed-in session already knows, no extra request
+// Bare-bones profile: what the auth context already holds (the session, and the profile row's name and picture,
+// fableUpdates2 tasks 91 and 92), no extra request
 export default function ProfilePage() {
-    const {user, gmGames, playerGames, gamesLoading} = useAuthManager();
+    const {user, profile, gmGames, playerGames, gamesLoading} = useAuthManager();
     if (!user) return null; // signed out: the auth context sends you to the login page
 
-    // Same name and picture as the account menu
-    const name: string = user.userMetadata?.name ?? `Player`;
-    const avatar: string | undefined = user.userMetadata?.avatarUrl ?? user.userMetadata?.picture;
+    // Same name and picture as the account menu: the ones everyone sees, once the profile is read (the picture is the
+    // profile's since fableUpdates2 task 92; the session's follows whichever sign-in method was used last)
+    const name: string = profile?.name ?? ``;
+    const avatar: string | null = profile?.imageUrl ?? null;
     const since = user.createdAt ? new Date(user.createdAt).toLocaleDateString() : ``;
 
     return (

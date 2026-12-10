@@ -6,7 +6,7 @@ import {
     attackFormula, CountedRoll, damageFormula, edgeLabel, forcedRollCommand, groupPasses, rollableWeapon, succeeded,
     timeLeftText
 } from "@/lib/assets/rollPrompts";
-import {AskedHeading, AskedLines, playerName, promptPeople, RollPromptCardProps, useDeadlineNow} from "@/app/play/[gameId]/_components/chat/message/prompt/promptCardParts";
+import {AskedHeading, AskedLines, playerName, promptPeople, PromptReveal, RollPromptCardProps, useDeadlineNow} from "@/app/play/[gameId]/_components/chat/message/prompt/promptCardParts";
 
 // A forced answer's words (fableUpdates2 task 31): the GM rolled for the player, "late" after the time limit
 const forcedWords = (answer: string | undefined) =>
@@ -36,7 +36,9 @@ const forcedWords = (answer: string | undefined) =>
 // Task 32: the args also read "Blind" or "Secret"; a hidden DC reads "DC hidden" for players and "DC 15 (hidden)" for
 // the GM (the DC from their note), and only the GM gets outcomes and the group's verdict by it. A blind roll's result
 // reaches only the GM, so players read "Rolled" without totals. A GM-only card has the "GM ONLY" tag. Task 85: a
-// player's blind prompt's results reach the GM and its prompter, who also reads the totals.
+// player's blind prompt's results reach the GM and its prompter, who also reads the totals. Task 89: once its sender
+// reveals it to everyone, every reader gets a blind prompt's totals and a hidden DC ("DC 15 (revealed)") with the
+// outcomes by it; the reveal's line and the sender's Reveal buttons close the card (PromptReveal).
 export default function RollPromptCard(
     {prompt, state, messageId, channels, game, userId, isGm, canTalk, edited, deleted, sentAt, gmOnly}: RollPromptCardProps
 ) {
@@ -113,10 +115,13 @@ export default function RollPromptCard(
 
     // Task 29: the args the prompt uses; a player's rolls after "Rolled" (with a DC or repeats); the group's verdict.
     // Task 32: the DC is the text's, else the GM's hidden-DC note's (only the GM has it); a blind roll's results only
-    // reach the GM, and a player's prompter (task 85).
+    // reach the GM, and a player's prompter (task 85). Task 89: revealed to everyone, both reach every reader.
     const dc = prompt.dc ?? state.hiddenDc ?? null;
-    const dcArg = prompt.hiddenDc ? (isGm && dc !== null ? `DC ${dc} (hidden)` : `DC hidden`) : dc !== null && `DC ${dc}`;
-    const seesResults = isGm || prompt.visibility !== `blind` || (!!userId && userId === state.by);
+    const shown = state.revealed?.to === `everyone`;
+    const dcArg = prompt.hiddenDc
+        ? (dc === null || !(isGm || shown) ? `DC hidden` : `DC ${dc} (${shown ? `revealed` : `hidden`})`)
+        : dc !== null && `DC ${dc}`;
+    const seesResults = isGm || shown || prompt.visibility !== `blind` || (!!userId && userId === state.by);
     const args = [prompt.visibility === `blind` && `Blind`, prompt.visibility === `secret` && `Secret`, dcArg, prompt.mod,
         prompt.repeat > 1 && `${prompt.repeat} rolls`, prompt.group && `Group`].filter((arg): arg is string => !!arg);
     const rollText = (r: CountedRoll): ReactNode => r.failed ? `couldn't roll`
@@ -195,6 +200,7 @@ export default function RollPromptCard(
                     {!done && !expired && time && <div className="msg__prompt-status">{time}</div>}
                     {verdict}
                 </>}
+            <PromptReveal state={state} game={game} userId={userId} messageId={messageId} deleted={deleted}/>
         </div>
     );
 }

@@ -5,6 +5,7 @@ import {usePathname} from "next/navigation";
 import {ReactNode, useEffect} from "react";
 import {dirHref} from "@/lib/routing/directoy";
 import {useAuthManager} from "@/app/(context)/authContext";
+import {useMessages} from "@/app/(context)/messagesContext";
 import Avatar from "@/components/ui/avatar";
 
 const NAV_LINKS = [
@@ -19,7 +20,8 @@ const GAME_PAGE_RE = /^\/(?:play|games\/edit)\/([^/]+)/;
 type NamedGame = { id: string, name?: string };
 
 export default function NavBar() {
-    const {user, signOut, gmGames, playerGames} = useAuthManager()
+    const {user, profile, signOut, gmGames, playerGames} = useAuthManager()
+    const {unread} = useMessages();
     const pathname = usePathname();
     const gameName = gamePageName(pathname, gmGames, playerGames);
 
@@ -51,24 +53,37 @@ export default function NavBar() {
                             {link.label}
                         </NavLink>
                     )}
+                    {/* Direct messages (fableUpdates2 task 97), signed in only, with how many you haven't read */}
+                    {user &&
+                      <NavLink href={dirHref.messages.root} active={pathname.startsWith(dirHref.messages.root)}>
+                          Messages<UnreadCount count={unread}/>
+                      </NavLink>}
                 </ul>
             </div>
 
             <div className="navbar-end">
                 <div className="dropdown dropdown-end">
-                    <NavBarAvatar name={user?.userMetadata?.name}
-                                  src={user?.userMetadata?.avatarUrl ?? user?.userMetadata?.picture}/>
+                    {/* The name and picture everyone sees, from the profile row (fableUpdates2 tasks 91 and 92); the
+                        session's picture follows whichever sign-in method was used last */}
+                    <NavBarAvatar name={profile?.name} src={profile?.imageUrl} unread={user ? unread : 0}/>
                     <ul tabIndex={-1} className="app-nav__menu menu dropdown-content popup-surface">
                         {user
                             ? <>
-                                <li className="menu-title">{user.userMetadata.name}</li>
+                                {profile && <li className="menu-title">{profile.name}</li>}
                                 {/* The page links live here on small screens */}
                                 {NAV_LINKS.map((link) =>
                                     <li key={link.label} className="app-nav__menu-link">
                                         <Link href={link.href} onClick={closeMenu}>{link.label}</Link>
                                     </li>
                                 )}
+                                <li>
+                                    <Link href={dirHref.messages.root} onClick={closeMenu}>
+                                        Messages<UnreadCount count={unread}/>
+                                    </Link>
+                                </li>
                                 <li><Link href={dirHref.user.profile} onClick={closeMenu}>Your Profile</Link></li>
+                                <li><Link href={dirHref.user.emotes} onClick={closeMenu}>Your Emotes</Link></li>
+                                <li><Link href={dirHref.user.friends} onClick={closeMenu}>Friends</Link></li>
                                 <li><Link href={dirHref.user.settings} onClick={closeMenu}>Settings</Link></li>
                                 <li><Link href={dirHref.home} onClick={() => { closeMenu(); signOut(); }}>Log Out</Link></li>
                             </>
@@ -101,11 +116,24 @@ function NavLink({href, active, children}: { href: string, active: boolean, chil
     )
 }
 
-// Same look as the chat avatars: the profile picture, or the name's initial on primary
-function NavBarAvatar({name, src}: { name?: string, src?: string }) {
+// How many direct messages you haven't read, after "Messages" (task 97); nothing at none
+function UnreadCount({count}: { count: number }) {
+    if (count <= 0) return null;
     return (
-        <div tabIndex={0} role="button" className="btn btn-ghost btn-circle" aria-label="Account menu">
+        <span className="app-nav__count badge badge-primary badge-sm" aria-label={`${count} unread`}>
+            {count > 99 ? `99+` : count}
+        </span>
+    );
+}
+
+// Same look as the chat avatars: the profile picture, or the name's initial on primary. A dot while you have unread
+// direct messages (task 97), on narrow windows only, where "Messages" is in this menu rather than the bar.
+function NavBarAvatar({name, src, unread}: { name?: string, src?: string | null, unread: number }) {
+    return (
+        <div tabIndex={0} role="button" className="btn btn-ghost btn-circle app-nav__account"
+             aria-label={unread > 0 ? `Account menu, ${unread} unread messages` : `Account menu`}>
             <Avatar src={src} name={name} imageClassName="app-nav__avatar" fallbackClassName="app-nav__avatar app-nav__avatar--fallback"/>
+            {unread > 0 && <span className="app-nav__dot" aria-hidden="true"/>}
         </div>
     )
 }

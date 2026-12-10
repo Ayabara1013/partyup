@@ -601,6 +601,24 @@
   &__add {
     flex-shrink: 0;
   }
+
+  // Task 95: under the game's emotes, your own emote set with its switch for this game (a .gm-switch)
+  &__sets {
+    margin-top: 0.75rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid oklch(var(--bc) / 0.15);
+  }
+
+  &__heading {
+    font-weight: 600;
+  }
+
+  // The set's name and size, the switch at the end; a long name wraps
+  &__set {
+    justify-content: space-between;
+    margin-top: 0.25rem;
+    white-space: normal;
+  }
 }
 
 // GM Tools, Library tab (fableUpdates2 task 68, gmLibrary.tsx): the GM's people and creatures. __bar: the search field
@@ -1084,7 +1102,7 @@
     }
   }
 
-  // A search result's path ("skill>stealth"), small and dim
+  // A search result's path ("skill.stealth"), small and dim
   &__path {
     flex-shrink: 0;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;

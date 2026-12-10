@@ -14,6 +14,10 @@ import LinkWarning from "@/app/play/[gameId]/_components/chat/message/linkWarnin
 export type LinkTrust = {
     trusted: boolean;
     setTrusted: (on: boolean) => Promise<boolean>; // true when saved
+    // The warning's toggle and the line under it, when not the game's (a person's, in direct messages: task 97)
+    trustLabel?: string;
+    trustNote?: string;
+    noTrust?: boolean; // the warning has no toggle (a former user's links, task 97: nobody to trust)
 };
 
 const LinkTrustContext = createContext<LinkTrust | null>(null);
@@ -56,7 +60,58 @@ export function LinkTrustProvider({gameId, userId, children}: {
     return <LinkTrustContext.Provider value={{trusted, setTrusted}}>{children}</LinkTrustContext.Provider>;
 }
 
-// This game's trust, for Chat Tools; null outside the play page
+// A person's links in direct messages (fableUpdates2 task 97), as a game's: trusted, they open at once; otherwise a click
+// shows the warning, whose toggle trusts the person, and the conversation's "Trust links from <name>" switch turns it on
+// or off. Kept with the account (user_settings.trusted_link_users), read when the conversation opens and each time its
+// tab is shown again. Until they are read, or if they can't be, every link warns. No person (an account that's gone):
+// every link warns, with no toggle.
+export function PersonLinkTrustProvider({personId, personName, userId, children}: {
+    personId: string | null,
+    personName: string,
+    userId: string | undefined,
+    children: ReactNode,
+}) {
+    const [trustedUsers, setTrustedUsers] = useState<{ userId: string, list: string[] } | null>(null);
+
+    useEffect(() => {
+        if (!userId) return;
+        let current = true;
+        const read = () => void supabaseAccount.get.trustedLinkUsers(userId).then((list) => {
+            if (current && list) setTrustedUsers({userId, list});
+        });
+        const onVisible = () => {
+            if (document.visibilityState === `visible`) read();
+        };
+        read();
+        document.addEventListener(`visibilitychange`, onVisible);
+        return () => {
+            current = false;
+            document.removeEventListener(`visibilitychange`, onVisible);
+        };
+    }, [userId]);
+
+    const trusted = !!userId && !!personId && trustedUsers?.userId === userId && trustedUsers.list.includes(personId);
+    const setTrusted = async (on: boolean) => {
+        if (!userId || !personId) return false;
+        const list = await supabaseAccount.set.trustLinkUser(userId, personId, on);
+        if (!list) return false;
+        setTrustedUsers({userId, list});
+        return true;
+    };
+
+    return (
+        <LinkTrustContext.Provider value={{
+            trusted, setTrusted,
+            trustLabel: `Trust links from ${personName}`,
+            trustNote: `They open without asking. Turn this off at the top of the conversation.`,
+            noTrust: !personId,
+        }}>
+            {children}
+        </LinkTrustContext.Provider>
+    );
+}
+
+// This game's trust, for Chat Tools, or a person's, for a conversation's switch; null elsewhere
 export const useLinkTrust = () => useContext(LinkTrustContext);
 
 // The props of a link to another site in a message: it opens in a new tab, at once when the game is trusted, else after
@@ -72,7 +127,8 @@ export function useOpenLink() {
         event.preventDefault();
         setTitle(`Leaving Tavern`);
         setModalChildren(<LinkWarning key={Date.now()} url={url} onClose={hideModal}
-                                      onTrust={() => void trust.setTrusted(true)}/>);
+                                      onTrust={trust.noTrust ? undefined : () => void trust.setTrusted(true)}
+                                      label={trust.trustLabel} note={trust.trustNote}/>);
         showModal();
     };
 

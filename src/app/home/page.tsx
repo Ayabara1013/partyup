@@ -12,7 +12,7 @@ import {SUBTLE_BUTTON} from "@/components/ui/buttonClasses";
 import {gameSystems} from "@/lib/assets/gameSystems";
 
 export default function Home() {
-    const {user, userLoading, gmGames, playerGames, gamesLoading} = useAuthManager();
+    const {user, profile, userLoading, gmGames, playerGames, gamesLoading} = useAuthManager();
 
     // Games already in progress, GM games first; built from the lists the auth context already loaded
     const activeGames = useMemo(() => [
@@ -22,7 +22,8 @@ export default function Home() {
 
     if (!userLoading && !user) return <SignedOut/>;
 
-    const name = user?.userMetadata?.name;
+    // The name everyone sees (fableUpdates2 task 91); the greeting has none until the profile is read
+    const name = profile?.name;
 
     return (
         <div className="home" data-page="home">

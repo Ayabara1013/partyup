@@ -10,6 +10,8 @@ import {UserTheme, useUserTheme} from "@/components/ui/userTheme";
 import {SUBTLE_BUTTON} from "@/components/ui/buttonClasses";
 import {THEME_MAX_LENGTH, themeProblems} from "@/lib/util/themeCss";
 import {THEME_EXAMPLES, THEME_REFERENCE} from "@/lib/assets/themeReference";
+import {supabaseAccount} from "@/lib/supabase/db/account";
+import {nextNameChange, USER_NAME_MAX, USER_NAME_RE, USER_NAME_RULE} from "@/lib/util/userName";
 
 // The page's tabs (fableUpdates2 task 64)
 type SettingsTab = `lobby` | `theme`;
@@ -18,9 +20,9 @@ const SETTINGS_TABS: { id: SettingsTab, label: string }[] = [
     {id: `theme`, label: `Theme`},
 ];
 
-// Settings: one panel with two tabs in its bar (fableUpdates2 task 64), as GM Tools' (task 45). Lobby: the lobby's chat
-// colour (task 22): it tints the user's messages in every game, for everyone. A new character gives the class's colour
-// only while the user has none, so a colour chosen here stays until it is changed. Several people may have the same
+// Settings: one panel with two tabs in its bar (fableUpdates2 task 64), as GM Tools' (task 45). Lobby: the user's name
+// (task 91), then the lobby's chat colour (task 22): it tints the user's messages in every game, for everyone. A new
+// character gives the class's colour only while the user has none, so a colour chosen here stays until it is changed. Several people may have the same
 // colour. Theme: the user's own theme (task 27), on their own screen only.
 // The tab not shown stays mounted, hidden, so a half-written theme, a running preview and an opened play page preview
 // are kept. Lobby shows first, or Theme when the page was loaded with ?theme=off (the address for fixing a theme):
@@ -52,6 +54,7 @@ export default function SettingsPage() {
                 <div className="panel__body">
                     <div className="settings-tab" role="tabpanel" id={`${tabsId}-lobby`}
                          aria-labelledby={`${tabsId}-lobby-tab`} hidden={tab !== `lobby`}>
+                        <NameField/>
                         <div className="field">
                             <span className="field__label">Your colour</span>
                             <p className="panel__hint">
@@ -67,6 +70,75 @@ export default function SettingsPage() {
                     </div>
                 </div>
             </section>
+        </div>
+    );
+}
+
+// "Your name" (fableUpdates2 task 91): the name everyone sees, in every game. The rule is checked here first; the database
+// checks it again, with whether someone else has the name whatever its capitals and whether the last change is less
+// than a week old (set_my_name), and says which. While a change is less than a week old the field is locked and says
+// until when (by this device's clock; the database decides). A saved name reloads the profile (the account menu's
+// name) and the game lists (everyone's names in the lobby).
+function NameField() {
+    const {profile, reloadProfile, updateGames} = useAuthManager();
+    const inputId = useId();
+    const hintId = useId();
+    const [draft, setDraft] = useState<string | null>(null); // null until edited: the saved name shows
+    const [problem, setProblem] = useState(``);
+    const [saving, setSaving] = useState(false);
+    const [now] = useState(() => Date.now());
+
+    if (!profile) return <span className="loading loading-spinner loading-sm"/>;
+
+    const name = (draft ?? profile.name).trim();
+    const lockedUntil = nextNameChange(profile.nameChangedAt, now);
+    const unchanged = name === profile.name;
+
+    const save = async () => {
+        if (saving || lockedUntil || unchanged) return;
+        if (!USER_NAME_RE.test(name)) {
+            setProblem(`A name is ${USER_NAME_RULE}.`);
+            return;
+        }
+        setSaving(true);
+        const saved = await supabaseAccount.set.name(name);
+        if (saved) {
+            await reloadProfile(saved);
+            setDraft(null);
+            toast.success(`Your name is now ${saved}.`);
+            void updateGames();
+        }
+        setSaving(false);
+    };
+
+    return (
+        <div className="field">
+            <label className="field__label" htmlFor={inputId}>Your name</label>
+            <p className="panel__hint" id={hintId}>
+                Everyone sees it, in every game. It&apos;s {USER_NAME_RULE}, and can&apos;t be someone else&apos;s.
+                You can change it once a week.
+            </p>
+            <input id={inputId} className="field__input" value={draft ?? profile.name} maxLength={USER_NAME_MAX}
+                   aria-describedby={hintId} aria-invalid={!!problem} disabled={!!lockedUntil || saving}
+                   autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false}
+                   onChange={(e) => {
+                       setDraft(e.target.value);
+                       setProblem(``);
+                   }}
+                   onKeyDown={(e) => {
+                       if (e.key === `Enter`) void save();
+                   }}/>
+            {problem && <span className="field__error">{problem}</span>}
+            {lockedUntil &&
+              <p className="panel__hint">
+                  You can change it again on {lockedUntil.toLocaleString(undefined, {dateStyle: `medium`, timeStyle: `short`})}.
+              </p>}
+            <div>
+                <button type="button" className="btn btn-primary btn-sm" onClick={save}
+                        disabled={saving || !!lockedUntil || unchanged}>
+                    {saving ? <span className="loading loading-spinner loading-xs"/> : `Save`}
+                </button>
+            </div>
         </div>
     );
 }

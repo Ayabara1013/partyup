@@ -2,8 +2,8 @@
 // versioned file seeded into the tag_nodes table: the agnostic core here, and one file per system pack version. A
 // seeded version is never changed in place; a change ships as a new pack version that games opt into.
 //
-// A node's key is one ltree label ([a-z0-9_]); its path is the keys from the top joined with "." (stored) or ">"
-// (shown). A kind left out is the parent's. Every pack node maps to a core node (mapsTo, a core path), which is what
+// A node's key is one ltree label ([a-z0-9_]); its path is the keys from the top joined with "." (stored and
+// shown). A kind left out is the parent's. Every pack node maps to a core node (mapsTo, a core path), which is what
 // later filters, modifiers and stats use. defaults hold what a node passes down: the roll tag the dice roller reads
 // ("roll", only on nodes that can be rolled), the ability, die and result mode. The seed adds each node's place among
 // its siblings as defaults.order, which keeps the menu in the order written here.

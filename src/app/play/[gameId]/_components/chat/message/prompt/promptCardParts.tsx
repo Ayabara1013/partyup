@@ -1,6 +1,7 @@
 import {Fragment, ReactNode, useEffect, useState} from "react";
 import {PlayerCardTrigger} from "@/app/play/[gameId]/_components/player/playerCard";
 import {findAuthor} from "@/app/play/[gameId]/_components/chat/message/messageUtil";
+import {supabaseInGame} from "@/lib/supabase/db/inGame";
 import {DAY, HOUR, MINUTE, PromptState, RollPrompt} from "@/lib/assets/rollPrompts";
 
 // What the prompt cards share (rollPromptCard.tsx, passivePromptCard.tsx, talkPromptCard.tsx): their props, a player's
@@ -80,6 +81,47 @@ export function AskedLines({state, game, userId, expired, answerText, action, ov
                 );
             })}
         </ul>
+    );
+}
+
+// A revealed prompt's line (fableUpdates2 task 89): "Revealed to everyone by P" or "Revealed to the GM by P", the time
+// in its tooltip. For the prompt's sender, on a prompt not deleted: "Reveal to the GM" while it is still hidden from the
+// GM (task 88; gone when its time ends), and "Reveal to everyone" while something it would show is still hidden (a
+// secret, blind or hidden-DC prompt, or one hidden from the GM). A reveal can't be undone. The database function checks
+// the same and changes the rows, which come back on the chat's channel; a refusal shows its sentence. After a reveal
+// the buttons wait for those rows (the card's key changes), so a second click doesn't ask again.
+export function PromptReveal({state, game, userId, messageId, deleted}: Pick<PromptCardProps,
+    `state` | `game` | `userId` | `messageId` | `deleted`>) {
+    const [sending, setSending] = useState(false);
+    const [sentKey, setSentKey] = useState<string | null>(null);
+    const gmHiddenUntil = state.gmHiddenUntil ?? null;
+    const now = useDeadlineNow(gmHiddenUntil);
+    const own = !!userId && userId === state.by && !deleted && sentKey !== state.key;
+    const toGm = own && gmHiddenUntil !== null && now < gmHiddenUntil;
+    const toAll = own && !!state.stillHidden;
+    const {revealed} = state;
+    if (!revealed && !toGm && !toAll) return null;
+    const reveal = async (to: `gm` | `everyone`) => {
+        if (sending) return;
+        setSending(true);
+        const key = state.key;
+        if (await supabaseInGame.set.revealPrompt(messageId, to)) setSentKey(key);
+        setSending(false);
+    };
+    return (
+        <div className="msg__prompt-status">
+            {revealed &&
+              <span title={new Date(revealed.at).toLocaleString()}>
+                  Revealed {revealed.to === `everyone` ? `to everyone` : `to the GM`} by{` `}
+                  <PlayerCardTrigger userId={state.by} className="msg__prompt-player-name">{playerName(game, state.by)}</PlayerCardTrigger>
+              </span>}
+            {toGm &&
+              <button type="button" className="btn btn-outline btn-xs" disabled={sending}
+                      onClick={() => reveal(`gm`)}>Reveal to the GM</button>}
+            {toAll &&
+              <button type="button" className="btn btn-outline btn-xs" disabled={sending}
+                      onClick={() => reveal(`everyone`)}>Reveal to everyone</button>}
+        </div>
     );
 }
 

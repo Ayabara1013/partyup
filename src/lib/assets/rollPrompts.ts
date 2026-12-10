@@ -1,10 +1,10 @@
 // Prompts: the GM asks one player for a roll, a reply or a choice with a chat message. The command follows the
 // owner's spec (fableUpdates2/design/prompt-tag-spec.md); this version reads the part of it the chat can act on today:
 //
-//   /prompt skill>stealth <@userId>                    a tag path names the roll; the player's sheet gives the bonus
+//   /prompt skill.stealth <@userId>                    a tag path names the roll; the player's sheet gives the bonus
 //   /prompt athletics <@userId> 10m "climb the cliff"  an ending only one path has works too; 10m / 2h / 3d: time limit
 //   /prompt roll <@userId> 2d6 + 1                     roll: dice, rolled as written
-//   /prompt save>dex <@userId> by 2026-11-26T01:00Z    by: a UTC time (the chat box writes it from the GM's clock)
+//   /prompt save.dex <@userId> by 2026-11-26T01:00Z    by: a UTC time (the chat box writes it from the GM's clock)
 //   /prompt reply <@userId> "What do you do?" 1h       reply: the player's post (they get the talking stick)
 //   /prompt choice <@userId> "Which way?" "Left" "Right"  choice: the first "…" asks, each further one is an option
 //   /prompt athletics <@userId> adv ability=con prof=expertise   a roll's edge and a skill's ability / proficiency
@@ -17,7 +17,7 @@
 // repeat=3 has each asked player roll three times, and group says whether the group passed (at least half succeed).
 // Task 32: blind has the player roll while only the GM sees the result; secret keeps the prompt, the roll and the
 // result the GM's (their browser rolls for the player); hidden_dc keeps the DC from the players (a GM-only note);
-// passive>perception (or "passive perception") shows the GM each asked player's passive value, nothing rolled.
+// passive.perception (or "passive perception") shows the GM each asked player's passive value, nothing rolled.
 // Task 88: hide_gm=1d hides a player's prompt from the GM for that time (1m to 7d, hideGm); the database sets the time
 // from the word, and its replies are hidden the same way.
 //
@@ -59,7 +59,7 @@ export type HideGm = { ms: number | null, token: string };
 
 export type RollPrompt = {
     target: PromptTarget;
-    tag: string;             // the identifier: a tag path ("skill>stealth"), "roll" for dice, "attack" for an attack
+    tag: string;             // the identifier: a tag path ("skill.stealth"), "roll" for dice, "attack" for an attack
     tagId: string | null;    // the tag's tag_nodes id (task 33); null for dice, an attack, an unknown tag, or the code's lists
     label: string;           // what the card asks for ("Stealth", "2d6 + 1", "Athletics (Con) with advantage")
     formula: string;         // what the Roll button sends after /roll ("" for an attack without a weapon)
@@ -120,12 +120,20 @@ export type CountedRoll = {
 // has each player's attack roll, and, without a weapon, the reader's own weapon names (null: no character; not set
 // until the roster has loaded). Any other roll prompt has each player's counted rolls, in order (task 29). Task 32: a
 // hidden DC as the GM's note gives it (only the GM's browser has the note), and a passive check's value for each asked
-// player (null: none). by: who sent the prompt, the GM or a player the GM allowed (task 85).
+// player (null: none). by: who sent the prompt, the GM or a player the GM allowed (task 85). Task 89: revealed: its
+// sender revealed it (to the GM or to everyone, and when); for the reader's own prompt, what its Reveal buttons need:
+// gmHiddenUntil, the end of its hiding from the GM (task 88; null without one), and stillHidden, whether "Reveal to
+// everyone" would show anything.
 export type PromptState = {
     prompt: Prompt, by: string, asked: string[], open: boolean, answers: Map<string, string>, key: string,
     attacks?: Map<string, AttackRoll>, weapons?: string[] | null, rolls?: Map<string, CountedRoll[]>,
     hiddenDc?: number, passives?: Map<string, number | null>,
+    revealed: PromptReveal | null, gmHiddenUntil?: number | null, stillHidden?: boolean,
 };
+
+// A prompt its sender revealed (fableUpdates2 task 89; the message's revealed_to and revealed_at, which only the
+// database function reveal_prompt sets)
+export type PromptReveal = { to: `gm` | `everyone`, at: string };
 
 export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;
@@ -191,7 +199,7 @@ export function rollAsNameToMention(text: string, players: { id: string, name: s
 export const startsLikeDice = (text: string) => DICE_START_RE.test(text.trim());
 
 export type RollTag = {
-    path: string;       // "skill>sleight_of_hand": labels of [a-z0-9_] joined with ">" (the spec's system packs)
+    path: string;       // "skill.sleight_of_hand": labels of [a-z0-9_] joined with "." (the spec's system packs)
     label: string;      // "Sleight of Hand"
     roll: string;       // the name the roll's [tag] lookup reads (supabaseMemory/edgeFunctions/command_roll/character_stats.ts)
     aliases?: string[]; // other names a typed prompt may use ("dex_save"; old names after a rename)
@@ -203,7 +211,7 @@ export type RollGroup = { label: string, tags: RollTag[] };
 // animalHandling -> animal_handling
 const snake = (key: string) => key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
 const skillTags = (labels: Record<string, string>): RollTag[] =>
-    Object.entries(labels).map(([key, label]) => ({path: `skill>${snake(key)}`, label, roll: label.toLowerCase()}));
+    Object.entries(labels).map(([key, label]) => ({path: `skill.${snake(key)}`, label, roll: label.toLowerCase()}));
 
 // What GM Tools offered per system before the tag tree (task 20), and the paths a typed prompt resolved against: now
 // the fallback until the tree has loaded (codeTags). A group with one tag is sent on its first click. Systems without
@@ -214,16 +222,16 @@ function codeGroups(system: string | undefined): RollGroup[] {
         return [
             {
                 label: `Ability check`,
-                tags: abilities.map((a) => ({path: `ability>${a.short}`, label: `${a.label} check`, roll: a.label.toLowerCase()})),
+                tags: abilities.map((a) => ({path: `ability.${a.short}`, label: `${a.label} check`, roll: a.label.toLowerCase()})),
             },
             {
                 label: `Saving throw`,
                 tags: abilities.map((a) => ({
-                    path: `save>${a.short}`, label: `${a.label} save`, roll: `${a.short} save`, aliases: [`${a.short}_save`],
+                    path: `save.${a.short}`, label: `${a.label} save`, roll: `${a.short} save`, aliases: [`${a.short}_save`],
                 })),
             },
             {label: `Skill`, tags: skillTags(DND5E_SKILL_LABELS)},
-            {label: `Initiative`, tags: [{path: `check>dex>initiative`, label: `Initiative`, roll: `initiative`}]},
+            {label: `Initiative`, tags: [{path: `check.dex.initiative`, label: `Initiative`, roll: `initiative`}]},
         ];
     }
     if (system === `pf2e`) {
@@ -232,9 +240,9 @@ function codeGroups(system: string | undefined): RollGroup[] {
             {
                 label: `Saving throw`,
                 tags: [
-                    {path: `save>fort`, label: `Fortitude save`, roll: `fortitude save`, aliases: [`fortitude`, `fort_save`]},
-                    {path: `save>ref`, label: `Reflex save`, roll: `reflex save`, aliases: [`reflex`, `ref_save`]},
-                    {path: `save>will`, label: `Will save`, roll: `will save`},
+                    {path: `save.fort`, label: `Fortitude save`, roll: `fortitude save`, aliases: [`fortitude`, `fort_save`]},
+                    {path: `save.ref`, label: `Reflex save`, roll: `reflex save`, aliases: [`reflex`, `ref_save`]},
+                    {path: `save.will`, label: `Will save`, roll: `will save`},
                 ],
             },
             {label: `Skill`, tags: skillTags(PF2E_SKILL_LABELS)},
@@ -245,7 +253,7 @@ function codeGroups(system: string | undefined): RollGroup[] {
 
 // ---------- The game's tags: its tag tree, or the lists in the code (fableUpdates2 task 33) ----------
 
-// A tag_nodes row as tags.ts reads it (path shown with ">"). Only a node with a roll can be asked for.
+// A tag_nodes row as tags.ts reads it (the path as stored, with "."). Only a node with a roll can be asked for.
 export type TagNode = {
     id: string;
     layer: `core` | `pack` | `homebrew`;
@@ -275,8 +283,8 @@ export type TagSet = {
     damageTypes: string[];
 };
 
-// A typed tag as a path: lower case, "." accepted as a separator, shown with ">"
-const toPath = (word: string) => word.toLowerCase().replace(/\./g, `>`);
+// A typed tag as a path: lower case, its parts joined with "." (">", the old separator, read as "."; task 90)
+const toPath = (word: string) => word.toLowerCase().replace(/>/g, `.`);
 
 // Besides its path, a tag is known by its label ("dexterity_save") and its aliases (read like typed paths)
 const keyed = (tag: RollTag): KeyedTag =>
@@ -298,7 +306,7 @@ export function codeTags(system: string | undefined): TagSet {
 // label; labels in lower case, each once. A node with something to roll (a roll name, a formula) is a roll filed
 // there, not a type.
 function treeDamageTypes(nodes: TagNode[]): string[] {
-    const under = nodes.filter((n) => n.path.startsWith(`damage>`) && !n.deprecated && n.roll === null && n.formula === null);
+    const under = nodes.filter((n) => n.path.startsWith(`damage.`) && !n.deprecated && n.roll === null && n.formula === null);
     const ordered = [
         ...under.filter((n) => n.layer !== `homebrew`).sort((a, b) => a.order - b.order),
         ...under.filter((n) => n.layer === `homebrew`).sort((a, b) => a.label.localeCompare(b.label)),
@@ -318,7 +326,7 @@ export function treeTags(system: string | undefined, nodes: TagNode[]): TagSet {
     });
     const order = new Map(nodes.filter((n) => n.layer === `pack`).map((n) => [n.path, n.order]));
     const place = (path: string) =>
-        path.split(`>`).map((_, i, parts) => order.get(parts.slice(0, i + 1).join(`>`)) ?? 0);
+        path.split(`.`).map((_, i, parts) => order.get(parts.slice(0, i + 1).join(`.`)) ?? 0);
     const byPlace = (a: TagNode, b: TagNode) => {
         const pa = place(a.path), pb = place(b.path);
         for (let i = 0; i < Math.min(pa.length, pb.length); i++) if (pa[i] !== pb[i]) return pa[i] - pb[i];
@@ -330,8 +338,8 @@ export function treeTags(system: string | undefined, nodes: TagNode[]): TagSet {
         nodes.filter((n) => n.layer === layer && rolled(n) && !n.deprecated).sort(byPlace);
     const pack = usable(`pack`);
     const homebrew = usable(`homebrew`);
-    const tops = nodes.filter((n) => n.layer === `pack` && !n.path.includes(`>`) && !n.deprecated).sort(byPlace);
-    const under = (top: string) => (n: TagNode) => n.path === top || n.path.startsWith(`${top}>`);
+    const tops = nodes.filter((n) => n.layer === `pack` && !n.path.includes(`.`) && !n.deprecated).sort(byPlace);
+    const under = (top: string) => (n: TagNode) => n.path === top || n.path.startsWith(`${top}.`);
     const groupOf = (label: string, list: TagNode[]): RollGroup =>
         ({label: list.length === 1 ? list[0].label : label, tags: list.map(tagOf)});
     const groups = tops
@@ -343,7 +351,7 @@ export function treeTags(system: string | undefined, nodes: TagNode[]): TagSet {
         })
         .filter((group) => group.tags.length > 0);
     const topPaths = new Set(tops.map((top) => top.path));
-    const loose = homebrew.filter((h) => !topPaths.has(h.path.split(`>`)[0]))
+    const loose = homebrew.filter((h) => !topPaths.has(h.path.split(`.`)[0]))
         .sort((a, b) => a.path.localeCompare(b.path));
     if (loose.length > 0) groups.push(groupOf(`Homebrew`, loose));
     return {
@@ -408,17 +416,17 @@ function qualifierOf(word: string): { system: string, rest: string } | null {
 }
 
 // The tag a path names, looked up layer by layer (homebrew, then pack): the full path, else the one tag whose path
-// ends with it ("athletics", "dex>initiative") or that is known by that name ("dexterity_save", "dex_save"). "group"
-// for a category with no roll of its own ("skill", "check>dex"); null when unknown, or when several tags of a layer
-// match ("dex": ability>dex and save>dex).
+// ends with it ("athletics", "dex.initiative") or that is known by that name ("dexterity_save", "dex_save"). "group"
+// for a category with no roll of its own ("skill", "check.dex"); null when unknown, or when several tags of a layer
+// match ("dex": ability.dex and save.dex).
 function resolveTag(path: string, layers: KeyedTag[][]): RollTag | `group` | null {
     for (const tags of layers) {
         const exact = tags.find((t) => t.path === path);
         if (exact) return exact;
-        const matches = tags.filter((t) => t.path.endsWith(`>${path}`) || t.keys.includes(path));
+        const matches = tags.filter((t) => t.path.endsWith(`.${path}`) || t.keys.includes(path));
         if (matches.length === 1) return matches[0];
         if (matches.length > 1) return null;
-        if (tags.some((t) => t.path.startsWith(`${path}>`))) return `group`;
+        if (tags.some((t) => t.path.startsWith(`${path}.`))) return `group`;
     }
     return null;
 }
@@ -789,12 +797,12 @@ function withSecrecy(prompt: BaseRollPrompt): SecrecyPrompt {
     };
 }
 
-// A passive check's skill: "passive>perception" or "passive perception" -> "perception"; null for anything else
+// A passive check's skill: "passive.perception" or "passive perception" -> "perception"; null for anything else
 function passiveSkill(words: string[]): string | null {
     const path = toPath(words[0]);
     if (path === `passive`) return words.length > 1 ? words.slice(1).join(` `).toLowerCase() : null;
-    if (!path.startsWith(`passive>`)) return null;
-    return path.slice(`passive>`.length).replace(/[>_]+/g, ` `).trim() || null;
+    if (!path.startsWith(`passive.`)) return null;
+    return path.slice(`passive.`.length).replace(/[._]+/g, ` `).trim() || null;
 }
 
 // The GM's note replying to a hidden_dc prompt: "dc=15" -> 15; null for anything else
@@ -845,7 +853,7 @@ type PromptBase = Pick<RollPrompt, `target` | `reason` | `deadline` | `forced` |
 // homebrew tag with a formula (task 36) sends the formula, its one single d20 taking the edge; ability= / prof= don't
 // apply to it.
 function tagPrompt(base: PromptBase, tag: RollTag, tokens: string[], system: string | undefined,
-                   takesSkill = tag.path.startsWith(`skill>`)): BaseRollPrompt {
+                   takesSkill = tag.path.startsWith(`skill.`)): BaseRollPrompt {
     if (tag.formula) {
         const args = readRollArgs(tokens, system, diceWithEdge(tag.formula, 1) !== null, false);
         const formula = args.edge ? diceWithEdge(tag.formula, args.edge) ?? tag.formula : tag.formula;
@@ -883,12 +891,12 @@ function baseRollFromTokens(
     const qualified = qualifierOf(words[0]);
 
     // A passive check (task 32): nothing to roll, so no time limit, forced or on_timeout= (set aside); the other words
-    // after "passive>perception" aren't used
+    // after "passive.perception" aren't used
     const passive = qualified ? null : passiveSkill(words);
     if (passive) {
         const extra = toPath(words[0]) === `passive` ? [] : words.slice(1);
         return {
-            ...base, deadline: null, forced: false, onTimeout: `skip`, tag: `passive>${passive.replace(/ /g, `_`)}`,
+            ...base, deadline: null, forced: false, onTimeout: `skip`, tag: `passive.${passive.replace(/ /g, `_`)}`,
             tagId: null, label: `Passive ${passive.split(` `).map(capitalize).join(` `)}`, formula: ``,
             unused: [...extra, ...unused, ...(forced ? [`forced`] : []), ...(onTimeout ? [onTimeout.token] : [])],
             passive,
@@ -943,10 +951,10 @@ function baseRollFromTokens(
     if (qualified) return null;         // a qualified tag this game's pack doesn't have stays a plain message
 
     // Unknown here: all the words name it, rolled as 1d20 + [name] with the path's parts read as words
-    // (lore>sailing -> [lore sailing]), so lore skills, weapons and "dex save" still reach the sheet. In Pathfinder a
-    // lore is a skill, so it takes ability= / prof=.
-    const name = words.join(` `);
-    const roll = name.replace(/[>._]/g, ` `);
+    // (lore.sailing -> [lore sailing]), so lore skills, weapons and "dex save" still reach the sheet. In Pathfinder a
+    // lore is a skill, so it takes ability= / prof=. A ">" typed (the old separator) shows as "." (task 90).
+    const name = words.join(` `).replace(/>/g, `.`);
+    const roll = name.replace(/[._]/g, ` `);
     return tagPrompt(base, {path: toPath(words.join(`_`)), label: name, roll}, unused, system,
         system === `pf2e` && /\blore\b/i.test(roll));
 }
@@ -1119,7 +1127,7 @@ export function promptNamesToMentions(text: string, players: { id: string, name:
 // Text the GM typed in a menu field as one "…" token (its own quotes would end the token early)
 export const promptQuote = (text: string) => `"${text.replace(/["“”]/g, `'`).trim()}"`;
 
-// The command GM Tools sends, in the spec's order: "/prompt skill>stealth <@id> 10m", "/prompt roll <@id> 2d6 + 1".
+// The command GM Tools sends, in the spec's order: "/prompt skill.stealth <@id> 10m", "/prompt roll <@id> 2d6 + 1".
 // head is a tag path, "roll", or "" (the GM's own tokens in rest); target is the mention, or "@Name" for the menu's
 // preview, or "@party" (GM Tools' "Ask the party"); limit is "", "10m" or a "by …".
 export const promptCommand = (head: string, target: string, rest = ``, limit = ``) =>

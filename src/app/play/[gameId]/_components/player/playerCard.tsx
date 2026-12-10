@@ -6,6 +6,11 @@ import type {RosterEntry} from "@/lib/supabase/db/character";
 import {gameMembers} from "@/app/play/[gameId]/_components/chat/message/messageUtil";
 import Avatar from "@/components/ui/avatar";
 import {SUBTLE_BUTTON_XS} from "@/components/ui/buttonClasses";
+import toast from "react-hot-toast";
+import Link from "next/link";
+import {dirHref} from "@/lib/routing/directoy";
+import {supabaseFriends} from "@/lib/supabase/db/friends";
+import type {FriendState} from "@/lib/supabase/db/friends";
 
 type OpenCard = (userId: string, anchor: HTMLElement) => void;
 
@@ -17,6 +22,8 @@ export const usePlayerCard = () => useContext(PlayerCardContext);
 
 const CARD_WIDTH = 288; // matches .player-card width (18rem)
 const GAP = 6;
+// The room kept below a name for the card, or it opens above (260 since fableUpdates2 task 96's friend row; was 220)
+const CARD_HEIGHT = 260;
 
 type CardState = { userId: string, top: number, left: number };
 
@@ -39,7 +46,7 @@ export function PlayerCardProvider({game, roster, currentUserId, onViewSheet, ch
         const rect = anchor.getBoundingClientRect();
         const left = Math.min(Math.max(8, rect.left), window.innerWidth - CARD_WIDTH - 8);
         const below = rect.bottom + GAP;
-        const top = below + 220 > window.innerHeight ? Math.max(8, rect.top - GAP - 220) : below;
+        const top = below + CARD_HEIGHT > window.innerHeight ? Math.max(8, rect.top - GAP - CARD_HEIGHT) : below;
         setCard((current) => current?.userId === userId && current.top === top && current.left === left ? null : {userId, top, left});
     }, []);
 
@@ -139,7 +146,68 @@ export function PlayerCardContent({user, isGm, isYou, seat, onViewSheet}: {
                                       onClick={() => onViewSheet(character.id, user.name)}>View sheet</button>}
                         </>}
             </div>
+
+            {/* Someone else's: where you stand with them (fableUpdates2 task 96) */}
+            {!isYou && <FriendRow key={user.id} userId={user.id} name={user.name}/>}
         </>
+    );
+}
+
+// Under someone else's card (fableUpdates2 task 96): "Add friend", "Accept friend request", or where you stand, read
+// when the card opens; a failed read offers "Add friend" (request_friend refuses what doesn't fit, in words). Task 97:
+// "Message" first, from the start: your conversation with them, in a new tab, so the game stays open.
+function FriendRow({userId, name}: { userId: string, name: string }) {
+    const [state, setState] = useState<FriendState | null>(null);
+    const [busy, setBusy] = useState(false);
+
+    useEffect(() => {
+        let current = true;
+        void supabaseFriends.get.with(userId).then((found) => {
+            if (current) setState(found ?? `none`);
+        });
+        return () => {
+            current = false;
+        };
+    }, [userId]);
+
+    // After a refusal (things changed meanwhile), where you stand, read again
+    const readAgain = async () => {
+        const found = await supabaseFriends.get.with(userId);
+        if (found) setState(found);
+    };
+
+    const add = async () => {
+        setBusy(true);
+        const result = await supabaseFriends.set.request(userId);
+        setBusy(false);
+        if (!result) return void readAgain();
+        toast.success(result === `accepted` ? `You and ${name} are now friends.` : `Friend request sent to ${name}.`);
+        setState(result === `accepted` ? `friends` : `sent`);
+    };
+
+    const accept = async () => {
+        setBusy(true);
+        const ok = await supabaseFriends.set.answer(userId, true);
+        setBusy(false);
+        if (!ok) return void readAgain();
+        toast.success(`You and ${name} are now friends.`);
+        setState(`friends`);
+    };
+
+    return (
+        <div className="player-card__friend">
+            <Link href={dirHref.messages.to(userId)} target="_blank" rel="noopener" className={SUBTLE_BUTTON_XS}>
+                Message
+            </Link>
+            {state === `none` &&
+              <button type="button" className={SUBTLE_BUTTON_XS} disabled={busy}
+                      onClick={() => void add()}>Add friend</button>}
+            {state === `toYou` &&
+              <button type="button" className={SUBTLE_BUTTON_XS} disabled={busy}
+                      onClick={() => void accept()}>Accept friend request</button>}
+            {state === `sent` && <span className="panel__hint">Request sent.</span>}
+            {state === `friends` && <span className="panel__hint">Friends.</span>}
+        </div>
     );
 }
 

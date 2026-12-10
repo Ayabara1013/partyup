@@ -480,6 +480,34 @@ body {
         }
     }
 
+    // How many direct messages you haven't read (fableUpdates2 task 97), after "Messages" in the bar and the menu
+    &__count {
+        margin-left: 0.375rem;
+        vertical-align: 0.125rem;
+    }
+
+    // The account button, holding the dot (task 97)
+    &__account {
+        position: relative;
+    }
+
+    // A dot on the account button while you have unread direct messages: narrow windows only, where "Messages" is in
+    // the account menu rather than the bar
+    &__dot {
+        @apply bg-primary;
+        position: absolute;
+        top: 0.125rem;
+        right: 0.125rem;
+        width: 0.625rem;
+        height: 0.625rem;
+        border-radius: 9999px;
+        box-shadow: 0 0 0 2px oklch(var(--n));
+
+        @media (min-width: 1024px) {
+            display: none;
+        }
+    }
+
     // Round avatar like the chat messages: profile picture, or initial on primary
     &__avatar {
         width: 2.5rem;

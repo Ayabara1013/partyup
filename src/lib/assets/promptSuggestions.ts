@@ -32,7 +32,8 @@ const QUALIFIER_RE = /^[a-z0-9]+:/i;
 // The systems with a character sheet: attacks and passive checks read it (promptDialog.tsx ATTACK_SYSTEMS)
 const SHEET_SYSTEMS = new Set([`dnd5e`, `pf2e`]);
 
-const toPath = (word: string) => word.toLowerCase().replace(/\./g, `>`);
+// A typed path: lower case, ">" (the old separator) read as "." (task 90)
+const toPath = (word: string) => word.toLowerCase().replace(/>/g, `.`);
 const isTarget = (word: string) => word.startsWith(`@`) || MENTION_RE.test(word);
 
 const tagEntry = (tag: RollTag): PromptEntry => ({name: tag.label, value: `${tag.path} `, note: tag.path});
@@ -43,7 +44,7 @@ const tagEntry = (tag: RollTag): PromptEntry => ({name: tag.label, value: `${tag
 // a choice is a plain message (rollPrompts.ts talkFromTokens); gm: not for a player (task 85)
 const VERBS: (PromptEntry & { sheet?: boolean, talk?: boolean, gm?: boolean })[] = [
     {name: `attack`, value: `attack `, note: `a weapon on their sheet`, sheet: true},
-    {name: `passive>perception`, value: `passive>perception `, note: `their passive value, nothing rolled`, sheet: true, gm: true},
+    {name: `passive.perception`, value: `passive.perception `, note: `their passive value, nothing rolled`, sheet: true, gm: true},
     {name: `roll`, value: `roll `, note: `dice, as written: roll 2d6 + 1`},
     {name: `reply`, value: `reply `, note: `they answer in words (one player)`, talk: true},
     {name: `choice`, value: `choice `, note: `they pick one of your options`, talk: true, gm: true},
@@ -53,10 +54,10 @@ const VERBS: (PromptEntry & { sheet?: boolean, talk?: boolean, gm?: boolean })[]
 const GM_EXTRAS = new Set([`secret`, `hidden_dc`, `forced`, `on_timeout=`]);
 const PLAYER_EXTRAS = new Set([`hide_gm=`]);
 
-// The path start every tag of a group shares ("skill>"), or null: then the group shows its tags directly
+// The path start every tag of a group shares ("skill."), or null: then the group shows its tags directly
 function sharedStart(group: RollGroup): string | null {
     const first = group.tags[0]?.path ?? ``;
-    for (let end = first.lastIndexOf(`>`); end > 0; end = first.lastIndexOf(`>`, end - 1)) {
+    for (let end = first.lastIndexOf(`.`); end > 0; end = first.lastIndexOf(`.`, end - 1)) {
         const start = first.slice(0, end + 1);
         if (group.tags.every((tag) => tag.path.startsWith(start) && tag.path.length > start.length)) return start;
     }
@@ -78,7 +79,7 @@ const verbEntries = (tags: TagSet, forced: boolean, player: boolean): PromptEntr
         .map(({name, value, note}) => ({name, value, note}));
 
 const startsWord = (name: string, text: string) =>
-    name.toLowerCase().split(/[\s>_]+/).some((word) => word.startsWith(text));
+    name.toLowerCase().split(/[\s._]+/).some((word) => word.startsWith(text));
 
 // How a tag under a group's path start matches what was typed after it: 0 its label's start, 1 a word's start, 2
 // anywhere; null for no match
@@ -96,8 +97,8 @@ function askStep(fragment: string, tags: TagSet, forced: boolean, player: boolea
     if (typed && (startsLikeDice(typed) || /^["“@/]/.test(typed))) return null;
     const all = tags.groups.flatMap((group) => group.tags);
 
-    // A group's path start ("skill>", typed or picked): its tags, narrowed by what follows the ">"
-    const cut = typed.lastIndexOf(`>`);
+    // A group's path start ("skill.", typed or picked; ">" read as "."): its tags, narrowed by what follows it
+    const cut = Math.max(typed.lastIndexOf(`.`), typed.lastIndexOf(`>`));
     if (cut >= 0) {
         const start = toPath(typed.slice(0, cut + 1));
         const text = typed.slice(cut + 1);
@@ -107,7 +108,7 @@ function askStep(fragment: string, tags: TagSet, forced: boolean, player: boolea
             .filter((t): t is { tag: RollTag, order: number, rank: number } => t.rank !== null)
             .sort((a, b) => a.rank - b.rank || a.order - b.order)
             .map((t) => tagEntry(t.tag));
-        const verbs = verbEntries(tags, forced, player).filter((verb) => verb.value.startsWith(typed)); // passive>perception
+        const verbs = verbEntries(tags, forced, player).filter((verb) => verb.value.startsWith(toPath(typed))); // passive.perception
         return {step: `ask`, title: group?.label ?? `Ask for`, items: [...verbs, ...under].slice(0, MAX_PROMPT_OPTIONS)};
     }
 
@@ -137,7 +138,7 @@ function findTag(path: string, tags: TagSet): TagSet[`pack`][number] | null {
     for (const layer of [tags.homebrew, tags.pack]) {
         const exact = layer.find((tag) => tag.path === path);
         if (exact) return exact;
-        const matches = layer.filter((tag) => tag.path.endsWith(`>${path}`) || tag.keys.includes(path));
+        const matches = layer.filter((tag) => tag.path.endsWith(`.${path}`) || tag.keys.includes(path));
         if (matches.length === 1) return matches[0];
         if (matches.length > 1) return null;
     }
@@ -160,10 +161,10 @@ function kindOf(words: string[], headAt: number, tags: TagSet): { kind: Kind, ed
         return {kind: `dice`, edge: takesEdge(diceOf(words.slice(lower === `roll` ? headAt + 1 : headAt)))};
     }
     const path = toPath(lower.replace(QUALIFIER_RE, ``));
-    if (path === `passive` || path.startsWith(`passive>`)) return {kind: `passive`, edge: false};
+    if (path === `passive` || path.startsWith(`passive.`)) return {kind: `passive`, edge: false};
     const tag = findTag(path, tags);
     if (tag?.formula) return {kind: `formula`, edge: takesEdge(tag.formula)};
-    return {kind: (tag?.path ?? path).startsWith(`skill>`) ? `skill` : `tag`, edge: true};
+    return {kind: (tag?.path ?? path).startsWith(`skill.`) ? `skill` : `tag`, edge: true};
 }
 
 const extra = (name: string, note: string): PromptEntry =>

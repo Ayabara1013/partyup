@@ -11,14 +11,27 @@ import {supabaseAccount} from "@/lib/supabase/db/account";
 import toast from "react-hot-toast";
 
 type CamelUser = CamelCase<User>
+// The signed-in user's own profile row as the app shows it (public.user, fableUpdates2 task 91): the name everyone sees,
+// which isn't the sign-in provider's that the session carries, and when they last changed it; and the picture everyone
+// sees, set when the account was made (fableUpdates2 task 92: the session's follows whichever sign-in method was used
+// last)
+export type UserProfile = { name: string, nameChangedAt: string | null, imageUrl: string | null };
 type AuthContextType = {
     user: CamelUser | null;
+    // Null while it loads, while signed out, and when it couldn't be read
+    profile: UserProfile | null;
+    // Reads the profile again (after a rename on Settings, with the name saved: if the read fails, that name and the
+    // time now are shown instead); resolves once it is read
+    reloadProfile: (saved?: string) => Promise<void>;
     userLoading: boolean;
     gamesLoading: boolean;
     signOut: () => Promise<void>,
     gmGames: Array<any>,
     playerGames: Array<any>,
     updateGames: () => Promise<void>,
+    // Goes up by one with each friend notification, and when the notifications come back after a break, so the Friends
+    // page reads its lists again (fableUpdates2 task 96)
+    friendsVersion: number,
 };
 
 const AuthManagerContext = createContext<AuthContextType | null>(null);
@@ -35,6 +48,12 @@ const notificationToast: Record<string, { text?: string, gm?: gameToast, player?
     game_stopped: {gm: (name) => `You stopped: ${name}.`, player: (name) => `${name} has stopped.`},
     // The GM removed you (fableUpdates2 task 78); the lists reload and an open play page of that game sends you away
     player_removed: {player: (name) => `You were removed from ${name}.`},
+};
+
+// Friend notifications (fableUpdates2 task 96): a toast naming the other person (data.user_name); the game lists stay
+const friendToast: Record<string, (name: string) => string> = {
+    friend_request: (name) => `${name} sent you a friend request.`,
+    friend_accepted: (name) => `${name} accepted your friend request.`,
 };
 
 // Whether the game lists already show what a notification reports, so it needs no refresh. `game_edited` can't be
@@ -68,8 +87,14 @@ export function AuthManagerProvider({children}: { children: ReactNode }) {
     const [gamesLoading, setGamesLoading] = useState(true);
     const [gmGames, setGmGames] = useState<Array<any>>([]);
     const [playerGames, setPlayerGames] = useState<Array<any>>([]);
+    const [friendsVersion, setFriendsVersion] = useState(0);
     const userId = user?.id ?? null;
     const gamesRequest = useRef(0);
+    // The profile as last read, with whose it is, so one read for someone else (signed out, then in as another user)
+    // is never shown; an answer older than the newest read is dropped
+    const [profileRow, setProfileRow] = useState<UserProfile & { userId: string } | null>(null);
+    const profileRequest = useRef(0);
+    const profile: UserProfile | null = profileRow && profileRow.userId === userId ? profileRow : null;
 
     // The lists as last loaded, for the notification handler: set together with the state, because the handler can
     // run before React renders again
@@ -97,6 +122,25 @@ export function AuthManagerProvider({children}: { children: ReactNode }) {
         });
         return () => listener.subscription.unsubscribe();
     }, []);
+
+    // The signed-in user's profile (fableUpdates2 task 91): read when they sign in, and again after a rename. A failed
+    // read keeps what was there, or after a rename shows the name saved, changed now.
+    const reloadProfile = useCallback(async (saved?: string) => {
+        if (!userId) return;
+        const request = ++profileRequest.current;
+        const row = await supabaseAccount.get.profile(userId);
+        if (request !== profileRequest.current) return;
+        if (row) setProfileRow({userId, name: row.name, nameChangedAt: row.nameChangedAt, imageUrl: row.imageUrl});
+        // The picture as last read, when it was this user's
+        else if (saved) setProfileRow((prev) => ({
+            userId, name: saved, nameChangedAt: new Date().toISOString(),
+            imageUrl: prev?.userId === userId ? prev.imageUrl : null,
+        }));
+    }, [userId]);
+
+    useEffect(() => {
+        void reloadProfile();
+    }, [reloadProfile]);
 
     // One refresh: both lists in parallel; an answer older than the newest request is dropped
     const fetchGames = useCallback(async () => {
@@ -156,10 +200,16 @@ export function AuthManagerProvider({children}: { children: ReactNode }) {
 
         // Loading the user's games from the server; state is only set after the request resolves
         updateGames();
-        // After a rejoin or a rebuild (fableUpdates2 task 38) the lists are loaded once again: notifications sent while
-        // the channel was down are missed, and get no toast
+        // After a rejoin or a rebuild (fableUpdates2 task 38) the lists are loaded once again (the Friends page's too,
+        // task 96): notifications sent while the channel was down are missed, and get no toast
         const notifications = supabaseAccount.live.notifications(userId, async (input: any) => {
             const payload = input[0];
+            const friend = friendToast[payload.type];
+            if (friend) {
+                toast(friend(payload.data?.userName || `Someone`));
+                setFriendsVersion((n) => n + 1);
+                return;
+            }
             const message = notificationToast[payload.type];
             if (!message) return;
 
@@ -172,7 +222,10 @@ export function AuthManagerProvider({children}: { children: ReactNode }) {
             const text = message.text ?? (game && (gmGame ? message.gm : message.player)?.(game.name));
             if (text) toast(text);
             if (!listsShow(payload.type, payload.data, gmGame, playerGame)) updateGames();
-        }, () => void updateGames());
+        }, () => {
+            void updateGames();
+            setFriendsVersion((n) => n + 1);
+        });
         return () => {
             notifications.close();
         };
@@ -183,8 +236,10 @@ export function AuthManagerProvider({children}: { children: ReactNode }) {
     }, []);
 
     const value = useMemo<AuthContextType>(() => ({
-        user, userLoading, signOut, gmGames, playerGames, gamesLoading, updateGames,
-    }), [user, userLoading, signOut, gmGames, playerGames, gamesLoading, updateGames]);
+        user, profile, reloadProfile, userLoading, signOut, gmGames, playerGames, gamesLoading, updateGames,
+        friendsVersion,
+    }), [user, profile, reloadProfile, userLoading, signOut, gmGames, playerGames, gamesLoading, updateGames,
+        friendsVersion]);
 
     return (
         <AuthManagerContext.Provider value={value}>
